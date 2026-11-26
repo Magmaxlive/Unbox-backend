@@ -236,3 +236,17 @@ MEDIA_VIDEO_STATUS_CHECK_SECONDS = 15  # at most one AWS check per asset per 15 
 # CLOUDFRONT 
 CLOUDFRONT_DISTRIBUTION_ID = os.getenv('CLOUDFRONT_DISTRIBUTION_ID','')
 MEDIA_PREVIEW_URL_EXPIRY_SECONDS = 3600   # signed links for unpublished videos
+
+# Email (Resend via django-anymail)
+RESEND_API_KEY = os.getenv('RESEND_API_KEY','')
+
+if RESEND_API_KEY :
+    EMAIL_BACKEND = 'anymail.backends.resend.EmailBackend'
+    ANYMAIL = {'RESEND_API_KEY' : RESEND_API_KEY}
+else:
+    # no key print emails in the server terminal instead
+    EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+
+DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'Unbox <onboarding@resend.dev>')
+
+DASHBOARD_URL = os.getenv('DASHBOARD_URL','http://localhost:5173').rstrip('/')
