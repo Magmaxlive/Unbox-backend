@@ -1,0 +1,5 @@
+Hi {{ name }},
+
+This is a test email from Unbox. If you can read this, email sending works.
+
+Unbox · Stories from New Zealand
