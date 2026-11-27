@@ -1,0 +1,12 @@
+{% extends "emails/_layout.html" %}
+{% block content %}
+  <p>Hi {{ name }},</p>
+  <p>Thanks for applying to contribute to Unbox. Please confirm your email address:</p>
+  <p style="margin:24px 0;">
+    <a href="{{ link }}" style="display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:bold;">
+      Confirm my email
+    </a>
+  </p>
+  <p>Once confirmed, our team will review your application. We'll email you when it's approved.</p>
+  <p style="font-size:13px;color:#71717a;">This link expires in 3 days. If you didn't sign up for Unbox, you can ignore this email.</p>
+{% endblock %}
