@@ -1,0 +1,7 @@
+Hi {{ name }},
+{{ inviter }} has invited you to contribute to Unbox. Set your password to get started:
+
+Set my password
+{{ link }}
+
+This link expires in 3 days. If it expires, ask the Unbox team to send a new one

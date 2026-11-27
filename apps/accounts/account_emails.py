@@ -1,5 +1,5 @@
 from django.conf import settings
-
+from django.contrib.auth.tokens import default_token_generator
 from .emails import send_email
 from .tokens import email_verification_token,encode_uid
 
@@ -17,3 +17,31 @@ def send_verification_email(user):
     )
 
 
+def send_invite_email(user,inviter_name):
+    link = (
+        f'{settings.DASHBOARD_URL}/reset-password'
+        f'?uid={encode_uid(user)}&token={default_token_generator.make_token(user)}&invite=1'
+    )
+    send_email(
+        to=user.email,
+        subject="You're invited to contribute to Unbox",
+        template='invite',
+        context={'name':user.name, 'inviter':inviter_name,'link':link},
+)
+
+def send_application_approved_email(user):
+    send_email(
+        to=user.email,
+        subject="You're approved to contribute to Unbox",
+        template='application_approved',
+        context={'name':user.name},
+    )
+
+def send_application_declined_email(email,name,reason=''):
+    # takes plain values : teh account is deleted right after
+    send_email(
+        to=email,
+        subject='Your Unbox application',
+        template='application_declined',
+        context={'name':name , 'reason':reason}
+    )

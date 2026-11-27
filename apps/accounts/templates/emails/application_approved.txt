@@ -1,0 +1,6 @@
+Hi {{ name }},
+Good news: your application to contribute to Unbox has been approved. You can now log in and start sharing your stories.
+{{ dashboard_url }}/login
+Log in to Unbox
+    
+Unbox · Stories from New Zealand
