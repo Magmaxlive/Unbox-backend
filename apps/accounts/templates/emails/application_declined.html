@@ -1,0 +1,9 @@
+{% extends "emails/_layout.html" %}
+{% block content %}
+  <p>Hi {{ name }},</p>
+  <p>Thanks for your interest in contributing to Unbox. After reviewing your application, we're not able to approve it at this time.</p>
+  {% if reason %}
+    <p style="background:#f4f4f5;border-radius:8px;padding:12px 16px;">{{ reason|linebreaksbr }}</p>
+  {% endif %}
+  <p>You're welcome to apply again in the future.</p>
+{% endblock %}
