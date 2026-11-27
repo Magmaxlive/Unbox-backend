@@ -17,6 +17,7 @@ class CustomUserAdmin(UserAdmin):
                 'is_active',
                 'is_staff',
                 'is_superuser',
+                'approval_status',
                 'groups',
                 'user_permissions',
             )

@@ -5,7 +5,7 @@ from .tokens import email_verification_token,encode_uid
 
 def send_verification_email(user):
     link = (
-        f'{settings.DAHSBOARD_URL}/verify-email'
+        f'{settings.DASHBOARD_URL}/verify-email'
         f'?uid={encode_uid(user)}&token={email_verification_token.make_token(user)}'
     )
 
@@ -15,3 +15,5 @@ def send_verification_email(user):
         template='verify_email',
         context={'name':user.name, 'link':link},
     )
+
+

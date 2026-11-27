@@ -14,6 +14,7 @@ from rest_framework.decorators import api_view,permission_classes,authentication
 from .permissions import enforce_csrf,IsAdminRole
 from apps.core.pagination import StandardResultsPagination
 from django_filters.rest_framework import DjangoFilterBackend
+from rest_framework.exceptions import AuthenticationFailed
 
 from django.db import transaction
 from rest_framework.throttling import ScopedRateThrottle
@@ -104,6 +105,9 @@ class ResendVerificationView(APIView):
         email = User.objects.normalize_email(request.data.get('email','') or '')
         user = User.objects.filter(email__iexact=email).first() if email else None
 
+        if not email:
+            return Response({'email' : ['Enter your email address.']},status=status.HTTP_400_BAD_REQUEST)
+
         if user and not user.email_verified and not user.is_approved:
             with transaction.atomic():
                 send_verification_email(user)
@@ -181,7 +185,7 @@ class CookieTokenRefreshView(APIView):
         try:
             serializer.is_valid(raise_exception=True)
 
-        except (InvalidToken,TokenError):
+        except (InvalidToken,TokenError,AuthenticationFailed):
             response = Response (
                 {'error':'Invalid refresh token or expired'},
                 status=status.HTTP_401_UNAUTHORIZED

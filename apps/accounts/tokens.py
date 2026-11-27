@@ -18,6 +18,9 @@ class EmailVerificationTokenGenerator(PasswordResetTokenGenerator):
 
 email_verification_token = EmailVerificationTokenGenerator()
 
+def encode_uid(user):
+    return urlsafe_base64_encode(force_bytes(user.pk))
+
 def user_from_uid(uidb64):
     """The user a link points to, or None for a broken or unknown link."""
     from .models import User

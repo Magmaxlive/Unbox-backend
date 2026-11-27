@@ -4,9 +4,56 @@ from .models import *
 from django.contrib.auth import password_validation
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
+from rest_framework.exceptions import AuthenticationFailed
+
 
 class LoginSerializer(TokenObtainPairSerializer):
+    """
+    Email + password login with clear messages for accounts that can't log in yet.
+    Account-specific messages are only shown AFTER the password is correct, so the
+    form can't be used to discover which emails have accounts.
+    """
     username_field = User.USERNAME_FIELD
+
+    @staticmethod
+    def _blocked(message, code):
+        # the dashboard reads `code` to offer the right next step (e.g. resend link)
+        return AuthenticationFailed({'detail': message, 'code': code})
+
+    def validate(self, attrs):
+        email = User.objects.normalize_email(attrs.get(self.username_field, '') or '')
+        password = attrs.get('password', '')
+
+        user = User.objects.filter(email__iexact=email).first()
+
+        if user is None:
+            # run the password hasher anyway, so "no such email" takes as long as
+            # "wrong password" (no timing clue about which emails exist)
+            User().set_password(password)
+            raise self._blocked('Incorrect email or password.', 'invalid_credentials')
+
+        if not user.check_password(password):
+            raise self._blocked('Incorrect email or password.', 'invalid_credentials')
+
+        if not user.is_active:
+            raise self._blocked(
+                'This account has been deactivated. Contact the Unbox team if you think this is a mistake.',
+                'account_deactivated',
+            )
+
+        if not user.is_approved:
+            if not user.email_verified:
+                raise self._blocked(
+                    "Please confirm your email address first. We've sent you a link.",
+                    'email_unverified',
+                )
+            raise self._blocked(
+                "Your application is waiting for approval. We'll email you when it's approved.",
+                'pending_approval',
+            )
+
+        refresh = self.get_token(user)
+        return {'refresh': str(refresh), 'access': str(refresh.access_token)}
 
 
 class UserSerializer(serializers.ModelSerializer):
