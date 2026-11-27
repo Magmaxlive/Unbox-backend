@@ -15,6 +15,11 @@ from .permissions import enforce_csrf,IsAdminRole
 from apps.core.pagination import StandardResultsPagination
 from django_filters.rest_framework import DjangoFilterBackend
 
+from django.db import transaction
+from rest_framework.throttling import ScopedRateThrottle
+
+from .account_emails import send_verification_email
+from .tokens import email_verification_token,user_from_uid
 
 # Create your views here.
 @ensure_csrf_cookie
@@ -26,6 +31,32 @@ def csrf_token_view(request):
         'csrfToken':get_token(request)
     })
 
+
+class RegisterView(APIView):
+    """POST /api/v1/auth/register/  Public sign-up: a pending, unverified contributor."""
+
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'signup' 
+
+    SUCCESS = {'detail' : 'Thanks! Check your email to confirm your address.'}
+
+    def post(self,request):
+        enforce_csrf(request)
+
+        # honeypot filled in: a bot. Pretend success, create nothing.
+        if request.data.get('website'):
+            return Response(self.SUCCESS, status=status.HTTP_201_CREATED)
+
+        serializer = RegisterSerializer(data=request.data,context={})
+        serializer.is_valid(raise_exception=True)
+
+        with transaction.atomic():
+            user = serializer.save()
+            send_verification_email(user)  #sent after commit
+
+        return Response(self.SUCCESS , status=status.HTTP_201_CREATED)
 
 
 class LoginView(TokenObtainPairView):
