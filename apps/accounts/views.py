@@ -59,6 +59,37 @@ class RegisterView(APIView):
         return Response(self.SUCCESS , status=status.HTTP_201_CREATED)
 
 
+class VerifyEmailView(APIView):
+    """POST /api/v1/auth/verify-email/  {uid, token} from the emailed link."""
+
+    permission_classes = [permissions.AllowAny] 
+    authentication_classes = []
+
+    def post(self,request):
+        enforce_csrf(request)
+
+        user = user_from_uid(request.data.get('uid',''))
+        token = request.data.get('token','')
+
+        # already confirmed (e.g the link clicked twice): fine
+        if user and user.email_verified:
+            return Response({'detail':'Your email is already confirmed','approval_status':user.approval_status})
+
+        if not user or not email_verification_token.check_token(user,token):
+            return Response(
+                {'detail' : 'This link is invalid or has expired. You can request a new one.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        user.email_verified = True
+        user.save(update_fields=['email_verified'])
+
+        return Response({
+            'detail' : 'Thanks, your email is confirmed. Our team will review your application.',
+            'approval_status' : user.approval_status,
+        })
+
+
 class LoginView(TokenObtainPairView):
     serializer_class = LoginSerializer
 
