@@ -90,6 +90,30 @@ class VerifyEmailView(APIView):
         })
 
 
+class ResendVerificationView(APIView):
+    """POST /api/v1/auth/resend-verification/  {email}. Never reveals whether it exists."""
+
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'account_email'
+
+    def post(self,request):
+        enforce_csrf(request)
+
+        email = User.objects.normalize_email(request.data.get('email','') or '')
+        user = User.objects.filter(email__iexact=email).first() if email else None
+
+        if user and not user.email_verified and not user.is_approved:
+            with transaction.atomic():
+                send_verification_email(user)
+
+        return Response({
+            'detail' : "If there's an unconfirmed application for that email, we've sent a new link."
+        })
+
+
+
 class LoginView(TokenObtainPairView):
     serializer_class = LoginSerializer
 
