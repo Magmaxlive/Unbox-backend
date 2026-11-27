@@ -168,6 +168,16 @@ class CookieTokenRefreshView(APIView):
     permission_classes = [permissions.AllowAny]
     authentication_classes = []
 
+    @staticmethod
+    def _end_session(code):
+        response = Response(
+            {'detail': 'Your session has ended.', 'code': code},
+            status=status.HTTP_401_UNAUTHORIZED,
+        )
+        response.delete_cookie('access_token', path='/', samesite='Lax')
+        response.delete_cookie('refresh_token', path='/api/v1/auth/', samesite='Lax')
+        return response
+
     def post(self,request):
         enforce_csrf(request)
         refresh_token = request.COOKIES.get('refresh_token')
@@ -185,25 +195,11 @@ class CookieTokenRefreshView(APIView):
         try:
             serializer.is_valid(raise_exception=True)
 
-        except (InvalidToken,TokenError,AuthenticationFailed):
-            response = Response (
-                {'error':'Invalid refresh token or expired'},
-                status=status.HTTP_401_UNAUTHORIZED
-                )
-            
-            response.delete_cookie(
-                'access_token',
-                path='/',
-                samesite='Lax'
-            )
+        except AuthenticationFailed:
+            return self._end_session('account_deactivated')
 
-            response.delete_cookie(
-                'refresh_token',
-                path='/api/v1/auth/',
-                samesite='Lax'
-            )
-
-            return response
+        except (InvalidToken,TokenError):
+           return self._end_session('expired')
 
         tokens = serializer.validated_data
 
