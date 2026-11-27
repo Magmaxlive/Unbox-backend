@@ -149,6 +149,11 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.IsAuthenticated",
     ],
      "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+     # per ip imits for public account endpoints (counts kept in cache)
+    'DEFAULT_THROTTLE_RATES' : {
+        'signup' : '5/hour',
+        'account_email' : '5/hour',
+    }
 }
 
 SPECTACULAR_SETTINGS = {
@@ -259,3 +264,4 @@ else:
 DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'Unbox <onboarding@resend.dev>')
 
 DASHBOARD_URL = os.getenv('DASHBOARD_URL','http://localhost:5173').rstrip('/')
+
