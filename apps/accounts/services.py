@@ -3,7 +3,7 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from .account_emails import (
-    send_verification_email,send_application_declined_email,send_application_approved_email,send_invite_email
+    send_verification_email,send_application_declined_email,send_application_approved_email,send_invite_email,send_password_reset_email,send_password_changed_email
 )
 from .models import User
 from .sessions import logout_everywhere
@@ -37,3 +37,38 @@ def approve_application(admin,user):
         user.save(update_fields=['approval_status', 'approved_by', 'approved_at'])
         send_application_approved_email(user)
     return user
+
+
+def decline_application(user,reason=''):
+    _require(user.approval_status == Status.PENDING,'Only pending applications can be declined.')
+
+    with transaction.atomic():
+        send_application_declined_email(user.email,user.name,reason.strip())
+        user.delete() #no content exist
+
+def deactivate_user(admin,user):
+    _require(user.pk != admin.pk , "Your can't deactivate your own account.")
+    _require(user.role != User.Role.ADMIN, 'Admin accounts are managed in Django admin.')
+    _require(user.is_active,'This account is already deactivated.')
+
+    with transaction.atomic():
+        user.is_active = False
+        user.save(update_fields=['is_active'])
+        logout_everywhere(user)  #refresh tokens cancelled.
+    return user
+
+def reactivate_user(user):
+    _require(not user.is_active, 'This account is already active.')
+    user.is_active = True
+    user.save(update_fields=['is_active'])
+    return user
+
+def send_password_link(admin,user):
+    _require(user.is_active and user.is_approved,'Only active,approved account can be sent a password link.')
+
+    with transaction.atomic():
+        if user.has_usable_password():
+            send_password_reset_email(user)
+        else:
+             # invited but never set a password: send the invitation again
+            send_invite_email(user,inviter_name=admin.name)
