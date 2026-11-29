@@ -23,4 +23,9 @@ urlpatterns = [
     path('users/<uuid:id>/deactivate/',UserActionView.as_view(action='deactivate'),name='user_deactivate'),
     path('users/<uuid:id>/reactivate/',UserActionView.as_view(action='reactivate'),name='user_reactivate'),
     path('users/<uuid:id>/send-password-link/',UserActionView.as_view(action='send-password-link'),name='user_password_link'),
+
+    # password
+    path('password-reset/', PasswordResetRequestView.as_view(), name='password_reset'),
+    path('password-reset/confirm/', PasswordResetConfirmView.as_view(), name='password_reset_confirm'),
+    path('change-password/', ChangePasswordView.as_view(), name='change_password'),
 ]
