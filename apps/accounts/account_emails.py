@@ -3,6 +3,8 @@ from django.contrib.auth.tokens import default_token_generator
 from .emails import send_email
 from .tokens import email_verification_token,encode_uid
 
+# signup
+
 def send_verification_email(user):
     link = (
         f'{settings.DASHBOARD_URL}/verify-email'
@@ -16,6 +18,28 @@ def send_verification_email(user):
         context={'name':user.name, 'link':link},
     )
 
+# passwords
+
+def send_password_reset_email(user):
+    link = (
+            f'{settings.DASHBOARD_URL}/reset-password'
+            f'?uid={encode_uid(user)}&token={default_token_generator.make_token(user)}&invite=1'
+        )
+    
+    send_email(
+        to=user.email,
+        subject='Reset your unbox password',
+        template='password_reset',
+        context={'name':user.name,'link':link}
+    )
+
+def send_password_changed_email(user):
+    send_email(
+        to=user.email,
+        subject='Your Unbox password was changed',
+        template='password_changed',
+        context={'name':user.name}
+    )
 
 def send_invite_email(user,inviter_name):
     link = (
