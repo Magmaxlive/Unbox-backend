@@ -15,6 +15,13 @@ from .permissions import enforce_csrf,IsAdminRole
 from apps.core.pagination import StandardResultsPagination
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.exceptions import AuthenticationFailed
+from django.contrib.auth.tokens import default_token_generator
+from .services import *
+
+from django.db.models import Count,IntegerField,OuterRef,Q,Subquery,Value
+from django.db.models.functions import Coalesce
+from django.shortcuts import get_object_or_404
+from .sessions import logout_everywhere
 
 from django.db import transaction
 from rest_framework.throttling import ScopedRateThrottle
@@ -31,6 +38,26 @@ def csrf_token_view(request):
     return Response({
         'csrfToken':get_token(request)
     })
+
+
+ACCESS_COOKIE_MAX_AGE = 15 * 60
+REFRESH_COOKIE_MAX_AGE = 7 * 24 * 60 * 60
+
+
+def set_auth_cookies(response, access_token, refresh_token=None):
+    """The session cookies, set identically by login, refresh and change-password."""
+    secure = not settings.DEBUG
+    response.set_cookie(
+        key='access_token', value=str(access_token),
+        httponly=True, secure=secure, samesite='Lax', path='/',
+        max_age=ACCESS_COOKIE_MAX_AGE,
+    )
+    if refresh_token is not None:
+        response.set_cookie(
+            key='refresh_token', value=str(refresh_token),
+            httponly=True, secure=secure, samesite='Lax', path='/api/v1/auth/',
+            max_age=REFRESH_COOKIE_MAX_AGE,
+        )
 
 
 class RegisterView(APIView):
@@ -265,11 +292,192 @@ class LogoutView(APIView):
         return response
 
 
-class UsersListCreateview(generics.ListAPIView):
+def _content_count(model):
+    """How many items of `model` each user has contributed (0 if none)."""
+    counts = (
+        model.objects.filter(contributor=OuterRef('pk'))
+        .order_by()
+        .values('contributor')
+        .annotate(total=Count('pk'))
+        .values('total')
+    )
+    return Coalesce(Subquery(counts,output_field=IntegerField()),Value(0))
+
+USER_STATUS_FILTER = {
+    # application appear only once the email is confirmed
+    'pending':Q(approval_status=User.ApprovalStatus.PENDING,email_verified=True),
+    'active':Q(approval_status=User.ApprovalStatus.APPROVED,is_active=True),
+    'deactivated':Q(approval_status=User.ApprovalStatus.APPROVED,is_active=False)
+}
+
+
+class UsersListCreateview(generics.ListCreateAPIView):
+    """
+    GET  /api/v1/auth/users/?status=pending|active|deactivated&role=&search=
+    POST /api/v1/auth/users/  {name, email}: invite a contributor
+    """
     pagination_class = StandardResultsPagination
     permission_classes = [permissions.IsAuthenticated,IsAdminRole]
-    queryset = User.objects.all().order_by('-id')
-    serializer_class = UserSerializer
+    serializer_class = AdminUserSerializer
     filter_backends = [DjangoFilterBackend,filters.SearchFilter,filters.OrderingFilter]
     filterset_fields = ['role']
     search_fields = ['name','email']
+    ordering_fields = ['date_joined','name','last_login']
+
+    def get_queryset(self):
+        from apps.blogs.models import Blog
+        from apps.videos.models import Video
+
+        status_filter = USER_STATUS_FILTER.get(
+            self.request.query_params.get('status','active'),
+            USER_STATUS_FILTER['active'],
+        )
+
+        queryset = (
+            User.objects.filter(status_filter)
+            .select_related('approved_by')
+            .annotate(blog_count=_content_count(Blog),video_count=_content_count(Video))
+        )
+
+        # peding : oldest application first
+        if self.request.query_params.get('status') == 'pending':
+            return queryset.order_by('date_joined')
+        return queryset.order_by('-date_joined')
+
+
+    def create(self, request, *args, **kwargs):
+        serializer = InviteuserSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = invite_contributor(request.user,**serializer.validated_data)
+        return Response(AdminUserSerializer(user).data,status=status.HTTP_201_CREATED)
+
+
+class UserCountsView(APIView):
+    """GET /api/v1/auth/users/counts/  Tab counts and the sidebar badge."""
+    permission_classes = [permissions.IsAuthenticated,IsAdminRole]
+
+    def get(self,request):
+        return Response({
+            name: User.objects.filter(condition).count()
+            for name,condition in USER_STATUS_FILTER.items()
+        })
+
+class UserActionView(APIView):
+    """POST /api/v1/auth/users/<id>/<action>/"""
+    permission_classes = [permissions.IsAuthenticated,IsAdminRole]
+    action = None
+
+    MESSAGES = {
+        'approve': 'Application approved. They have been emailed.',
+        'decline': 'Application declined. They have been emailed.',
+        'deactivate': 'Account deactivated. They have been logged out.',
+        'reactivate': 'Account reactivated.',
+        'send-password-link': 'A password link has been emailed.',
+    }
+
+    def post(self,request,id):
+        user = get_object_or_404(User,pk=id)
+        admin = request.user
+
+        if self.action == 'approve':
+            approve_application(admin,user)
+        elif self.action == 'decline':
+            serializer = DeclineSerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            decline_application(user,serializer.validated_data['reason'])
+        elif self.action == 'deactivate':
+            deactivate_user(admin,user)
+        elif self.action == 'reactivate':
+            reactivate_user(user)
+        elif self.action == 'send-password-link':
+            send_password_reset_email(admin,user)
+
+        return Response({'detail':self.MESSAGES[self.action]})
+
+
+# password views
+class PasswordResetRequestView(APIView):
+    """POST /api/v1/auth/password-reset/  {email}. Never reveals whether it exists."""
+
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'account_email'
+
+    def post(self, request):
+        enforce_csrf(request)
+
+        email = User.objects.normalize_email(request.data.get('email', '') or '')
+        user = User.objects.filter(email__iexact=email).first() if email else None
+
+        # only accounts that can actually log in
+        if user and user.is_active and user.is_approved:
+            with transaction.atomic():
+                send_password_reset_email(user)
+
+        return Response({
+            'detail': "If an account exists for that email, we've sent a link to reset the password.",
+        })
+
+
+class PasswordResetConfirmView(APIView):
+    """
+    POST /api/v1/auth/password-reset/confirm/  {uid, token, new_password}
+    Used for both "forgot password" links and invitations.
+    """
+
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        enforce_csrf(request)
+
+        serializer = PasswordResetConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        user = user_from_uid(data['uid'])
+        if (
+            not user
+            or not user.is_active
+            or not user.is_approved
+            or not default_token_generator.check_token(user, data['token'])
+        ):
+            return Response(
+                {'detail': 'This link is invalid or has expired. Please request a new one.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        serializer.check_new_password(data['new_password'], user)
+
+        with transaction.atomic():
+            user.set_password(data['new_password'])
+            user.email_verified = True        # the emailed link proves they own the address
+            user.save(update_fields=['password', 'email_verified'])
+            logout_everywhere(user)
+            send_password_changed_email(user)
+
+        return Response({'detail': 'Your password has been set. You can now log in.'})
+
+
+class ChangePasswordView(APIView):
+    """POST /api/v1/auth/change-password/  {current_password, new_password}. Logged in."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        serializer = ChangePasswordSerializer(data=request.data, context={'request': request})
+        serializer.is_valid(raise_exception=True)
+        user = request.user
+
+        with transaction.atomic():
+            user.set_password(serializer.validated_data['new_password'])
+            user.save(update_fields=['password'])
+            logout_everywhere(user)            # other devices are signed out
+            send_password_changed_email(user)
+
+        # ...but this one stays signed in, with fresh tokens
+        refresh = RefreshToken.for_user(user)
+        response = Response({'detail': 'Your password has been changed.'})
+        set_auth_cookies(response, refresh.access_token, refresh)
+        return response
