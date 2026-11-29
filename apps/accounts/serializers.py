@@ -160,3 +160,34 @@ class InviteuserSerializer(serializers.Serializer):
 
 class DeclineSerializer(serializers.Serializer):
     reason = serializers.CharField(max_length=1000,allow_blank=True,required=False,default='')
+
+# password
+
+class NewPasswordMixin:
+    """Validates `new_password` with Django's password rules for this user."""
+    def check_new_password(self,password,user):
+        try:
+            password_validation.validate_password(password,user=user)
+        except DjangoValidationError as error:
+            raise serializers.ValidationError({'new_password':list(error.messages)})
+
+class PasswordResetConfirmSerializer(NewPasswordMixin,serializers.Serializer):
+    uid = serializers.CharField()
+    token = serializers.CharField()
+    new_password = serializers.CharField(write_only=True,trim_whitespace=False)
+
+class ChangePasswordSerializer(NewPasswordMixin, serializers.Serializer):
+    current_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    new_password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate(self, attrs):
+        user = self.context['request'].user
+
+        if not user.check_password(attrs['current_password']):
+            raise serializers.ValidationError({'current_password': 'Your current password is incorrect.'})
+
+        if attrs['current_password'] == attrs['new_password']:
+            raise serializers.ValidationError({'new_password': 'Choose a password different from your current one.'})
+
+        self.check_new_password(attrs['new_password'], user)
+        return attrs
