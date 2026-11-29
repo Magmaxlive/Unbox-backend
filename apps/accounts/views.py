@@ -129,11 +129,12 @@ class ResendVerificationView(APIView):
     def post(self,request):
         enforce_csrf(request)
 
+        serializer = EmailRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
         email = User.objects.normalize_email(request.data.get('email','') or '')
         user = User.objects.filter(email__iexact=email).first() if email else None
 
-        if not email:
-            return Response({'email' : ['Enter your email address.']},status=status.HTTP_400_BAD_REQUEST)
 
         if user and not user.email_verified and not user.is_approved:
             with transaction.atomic():
@@ -163,25 +164,7 @@ class LoginView(TokenObtainPairView):
 
         secure = not settings.DEBUG
 
-        response.set_cookie(
-            key='access_token',
-            value=access_token,
-            httponly=True,
-            secure=secure,
-            samesite='Lax',
-            path='/',
-            max_age=15*60
-        )
-
-        response.set_cookie(
-            key='refresh_token',
-            value=refresh_token,
-            httponly=True,
-            secure=secure,
-            samesite='Lax',
-            path='/api/v1/auth/',
-            max_age=7 * 24 * 60 * 60,
-        )
+        set_auth_cookies(response,access_token,refresh_token)
         return response
 
 class CurrentUserView(generics.RetrieveAPIView):
@@ -235,26 +218,7 @@ class CookieTokenRefreshView(APIView):
             status=status.HTTP_200_OK
         )
 
-        response.set_cookie(
-            key="access_token",
-            value=tokens["access"],
-            httponly=True,
-            secure=not settings.DEBUG,
-            samesite="Lax",
-            path="/",
-            max_age=15 * 60,
-        )
-
-        if "refresh" in tokens:
-            response.set_cookie(
-                key="refresh_token",
-                value=tokens["refresh"],
-                httponly=True,
-                secure=not settings.DEBUG,
-                samesite="Lax",
-                path="/api/v1/auth/",
-                max_age=7 * 24 * 60 * 60,
-            )
+        set_auth_cookies(response, tokens['access'], tokens.get('refresh'))
 
         return response
 
@@ -406,6 +370,9 @@ class PasswordResetRequestView(APIView):
 
     def post(self, request):
         enforce_csrf(request)
+
+        serializer = EmailRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
 
         email = User.objects.normalize_email(request.data.get('email', '') or '')
         user = User.objects.filter(email__iexact=email).first() if email else None

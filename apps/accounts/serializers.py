@@ -191,3 +191,7 @@ class ChangePasswordSerializer(NewPasswordMixin, serializers.Serializer):
 
         self.check_new_password(attrs['new_password'], user)
         return attrs
+
+class EmailRequestSerializer(serializers.Serializer):
+    """Just a valid email address (forgot password, resend confirmation)."""
+    email = serializers.EmailField()
