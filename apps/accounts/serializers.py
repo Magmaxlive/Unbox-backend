@@ -116,3 +116,47 @@ class RegisterSerializer(serializers.Serializer):
         user.set_password(data['password'])
         user.save()
         return user
+
+
+# admin serializers
+
+class AdminUserSerializer(serializers.ModelSerializer):
+    approved_by_name = serializers.CharField(source='approved_by.name',read_only=True,default=None)
+    blog_count = serializers.IntegerField(read_only=True,default=0)
+    video_count = serializers.IntegerField(read_only=True,default=0)
+    has_password = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = [
+            'id','email','name','role',
+            'approval_status','email_verified','is_active','has_password',
+            'about','agreed_to_guidelines_at',
+            'approved_by_name','approved_at',
+            'date_joined','last_login','blog_count','video_count'
+        ]
+        read_only_fields = fields
+
+        def get_has_password(self,obj):
+            # false invited but hasn't set a password yet
+            return obj.has_usable_password()
+
+class InviteuserSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=150)
+    email = serializers.EmailField()
+
+    def validate_name(self,value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError('Please enter a name.')
+        return value
+
+    def validate_email(self,value):
+        email = User.objects.normalize_email(value)
+        if User.objects.filter(email__iexact=email).exists():
+            return serializers.ValidationError('An account with this email already exits.')
+        return email
+
+
+class DeclineSerializer(serializers.Serializer):
+    reason = serializers.CharField(max_length=1000,allow_blank=True,required=False,default='')
