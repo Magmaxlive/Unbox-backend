@@ -251,7 +251,7 @@ class LogoutView(APIView):
         return response
 
 
-def _content_count(model):
+def _content_count(model,field='contributor'):
     """How many items of `model` each user has contributed (0 if none)."""
     counts = (
         model.objects.filter(contributor=OuterRef('pk'))
@@ -286,6 +286,7 @@ class UsersListCreateview(generics.ListCreateAPIView):
     def get_queryset(self):
         from apps.blogs.models import Blog
         from apps.videos.models import Video
+        from apps.media_assets.models import Media_asset
 
         status_filter = USER_STATUS_FILTER.get(
             self.request.query_params.get('status','active'),
@@ -295,7 +296,7 @@ class UsersListCreateview(generics.ListCreateAPIView):
         queryset = (
             User.objects.filter(status_filter)
             .select_related('approved_by')
-            .annotate(blog_count=_content_count(Blog),video_count=_content_count(Video))
+            .annotate(blog_count=_content_count(Blog),video_count=_content_count(Video),upload_count=_content_count(Media_asset,'uploaded_by'))
         )
 
         # peding : oldest application first
@@ -332,6 +333,7 @@ class UserActionView(APIView):
         'deactivate': 'Account deactivated. They have been logged out.',
         'reactivate': 'Account reactivated.',
         'send-password-link': 'A password link has been emailed.',
+        'delete':'Account deleted',
     }
 
     def post(self,request,id):
@@ -350,6 +352,8 @@ class UserActionView(APIView):
             reactivate_user(user)
         elif self.action == 'send-password-link':
             send_password_link(admin,user)
+        elif self.action == 'delete':
+            delete_user(admin,user)
 
         return Response({'detail':self.MESSAGES[self.action]})
 
