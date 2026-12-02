@@ -153,7 +153,8 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES' : {
         'signup' : '5/hour',
         'account_email' : '5/hour',
-    }
+    },
+    'EXCEPTION_HANDLER': 'apps.core.exceptions.api_exception_handler',
 }
 
 SPECTACULAR_SETTINGS = {
@@ -164,10 +165,15 @@ SPECTACULAR_SETTINGS = {
 
 # token blacklisting and rotation
 
+# Session cookie names: unique to Unbox, so other apps on localhost
+# (or a shared parent domain) can't collide with them
+AUTH_COOKIE_ACCESS = 'unbox_access'
+AUTH_COOKIE_REFRESH = 'unbox_refresh'
+
 from datetime import timedelta
 
 SIMPLE_JWT = {
-    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=1),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
 
     "ROTATE_REFRESH_TOKENS": True,

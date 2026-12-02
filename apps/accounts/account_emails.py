@@ -23,7 +23,7 @@ def send_verification_email(user):
 def send_password_reset_email(user):
     link = (
             f'{settings.DASHBOARD_URL}/reset-password'
-            f'?uid={encode_uid(user)}&token={default_token_generator.make_token(user)}&invite=1'
+            f'?uid={encode_uid(user)}&token={default_token_generator.make_token(user)}'
         )
     
     send_email(

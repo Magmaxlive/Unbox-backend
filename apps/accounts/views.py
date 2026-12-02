@@ -48,17 +48,28 @@ def set_auth_cookies(response, access_token, refresh_token=None):
     """The session cookies, set identically by login, refresh and change-password."""
     secure = not settings.DEBUG
     response.set_cookie(
-        key='access_token', value=str(access_token),
-        httponly=True, secure=secure, samesite='Lax', path='/',
+        key=settings.AUTH_COOKIE_ACCESS,
+        value=str(access_token),
+        httponly=True,
+        secure=secure,
+        samesite='Lax',
+        path='/',
         max_age=ACCESS_COOKIE_MAX_AGE,
     )
     if refresh_token is not None:
         response.set_cookie(
-            key='refresh_token', value=str(refresh_token),
-            httponly=True, secure=secure, samesite='Lax', path='/api/v1/auth/',
+            key=settings.AUTH_COOKIE_REFRESH,
+            value=str(refresh_token),
+            httponly=True,
+            secure=secure,
+            samesite='Lax',
+            path='/api/v1/auth/',
             max_age=REFRESH_COOKIE_MAX_AGE,
         )
 
+def clear_auth_cookies(response):
+    response.delete_cookie(settings.AUTH_COOKIE_ACCESS, path='/', samesite='Lax')
+    response.delete_cookie(settings.AUTH_COOKIE_REFRESH, path='/api/v1/auth/', samesite='Lax')
 
 class RegisterView(APIView):
     """POST /api/v1/auth/register/  Public sign-up: a pending, unverified contributor."""
@@ -184,42 +195,36 @@ class CookieTokenRefreshView(APIView):
             {'detail': 'Your session has ended.', 'code': code},
             status=status.HTTP_401_UNAUTHORIZED,
         )
-        response.delete_cookie('access_token', path='/', samesite='Lax')
-        response.delete_cookie('refresh_token', path='/api/v1/auth/', samesite='Lax')
+        clear_auth_cookies(response)
         return response
 
-    def post(self,request):
+    def post(self, request):
         enforce_csrf(request)
-        refresh_token = request.COOKIES.get('refresh_token')
+        refresh_token = request.COOKIES.get(settings.AUTH_COOKIE_REFRESH)
 
         if not refresh_token:
-            return Response(
-                {'detail' : 'Refresh Token missing'},
-                status=status.HTTP_401_UNAUTHORIZED
-            )
+            return self._end_session('expired')
 
-        serializer = TokenRefreshSerializer(
-            data = {'refresh':refresh_token}
-        )
+        serializer = TokenRefreshSerializer(data={'refresh': refresh_token})
 
         try:
             serializer.is_valid(raise_exception=True)
 
         except AuthenticationFailed:
+            # the token is fine, but the account can't log in (deactivated)
             return self._end_session('account_deactivated')
 
-        except (InvalidToken,TokenError):
-           return self._end_session('expired')
+        except (InvalidToken, TokenError):
+            # expired, blacklisted or unreadable refresh token
+            return self._end_session('expired')
 
         tokens = serializer.validated_data
 
         response = Response(
-            {'message':'Token refreshed successfully'},
-            status=status.HTTP_200_OK
+            {'message': 'Token refreshed successfully'},
+            status=status.HTTP_200_OK,
         )
-
         set_auth_cookies(response, tokens['access'], tokens.get('refresh'))
-
         return response
 
 class LogoutView(APIView):
@@ -228,7 +233,7 @@ class LogoutView(APIView):
 
     def post(self,request):
         enforce_csrf(request)
-        refresh_token = request.COOKIES.get('refresh_token')
+        refresh_token = request.COOKIES.get(settings.AUTH_COOKIE_REFRESH)
 
         response = Response(
             {'message':'Logged out Successfully'},
@@ -241,17 +246,7 @@ class LogoutView(APIView):
             except(InvalidToken,TokenError) :
                 pass
 
-        response.delete_cookie(
-            'access_token',
-            path='/',
-            samesite='Lax'
-        )
-
-        response.delete_cookie(
-            'refresh_token',
-            path='/api/v1/auth/',
-            samesite='Lax'
-        )
+        clear_auth_cookies(response)
 
         return response
 
@@ -354,7 +349,7 @@ class UserActionView(APIView):
         elif self.action == 'reactivate':
             reactivate_user(user)
         elif self.action == 'send-password-link':
-            send_password_reset_email(admin,user)
+            send_password_link(admin,user)
 
         return Response({'detail':self.MESSAGES[self.action]})
 

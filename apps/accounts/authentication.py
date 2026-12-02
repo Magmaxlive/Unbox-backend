@@ -3,6 +3,7 @@ from rest_framework_simplejwt.exceptions import InvalidToken,TokenError
 from rest_framework.authentication import CSRFCheck
 from rest_framework.exceptions import PermissionDenied
 from rest_framework import exceptions
+from django.conf import settings
 
 class CookieJWTAuthentication(JWTAuthentication):
     def enforce_csrf(self,request):
@@ -14,7 +15,7 @@ class CookieJWTAuthentication(JWTAuthentication):
             raise PermissionDenied(f"CSRF Failed :{reason}")
 
     def authenticate(self, request):
-        token = request.COOKIES.get('access_token')
+        token = request.COOKIES.get(settings.AUTH_COOKIE_ACCESS)
 
         if not token:
             return None

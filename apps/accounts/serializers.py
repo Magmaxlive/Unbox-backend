@@ -137,9 +137,9 @@ class AdminUserSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
-        def get_has_password(self,obj):
-            # false invited but hasn't set a password yet
-            return obj.has_usable_password()
+    def get_has_password(self,obj):
+        # false invited but hasn't set a password yet
+        return obj.has_usable_password()
 
 class InviteuserSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=150)
@@ -154,7 +154,7 @@ class InviteuserSerializer(serializers.Serializer):
     def validate_email(self,value):
         email = User.objects.normalize_email(value)
         if User.objects.filter(email__iexact=email).exists():
-            return serializers.ValidationError('An account with this email already exits.')
+            raise serializers.ValidationError('An account with this email already exits.')
         return email
 
 
