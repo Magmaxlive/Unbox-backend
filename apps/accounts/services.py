@@ -72,3 +72,22 @@ def send_password_link(admin,user):
         else:
              # invited but never set a password: send the invitation again
             send_invite_email(user,inviter_name=admin.name)
+
+def delete_user(admin,user):
+    "permenant . only for accounts with no content"
+    from apps.blogs.models import Blog
+    from apps.videos.models import Video
+    from apps.media_assets.models import Media_asset
+
+    _require(user.pk != admin.pk , "You can't delete your own account.")
+    _require(user.role != User.Role.ADMIN , "Admin accounts are managed in Django admin.")
+
+    has_content = (
+        Blog.objects.filter(contributor=user).exists()
+        or Video.objects.filter(contributor=user).exists()
+        or Media_asset.objects.filter(uploaded_by=user).exists()
+    )
+
+    _require(not has_content, 'This account has content. Deactivate it instead.')
+
+    user.delete()
