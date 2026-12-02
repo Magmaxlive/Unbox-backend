@@ -124,6 +124,7 @@ class AdminUserSerializer(serializers.ModelSerializer):
     approved_by_name = serializers.CharField(source='approved_by.name',read_only=True,default=None)
     blog_count = serializers.IntegerField(read_only=True,default=0)
     video_count = serializers.IntegerField(read_only=True,default=0)
+    upload_count = serializers.IntegerField(read_only=True,default=0)
     has_password = serializers.SerializerMethodField()
 
     class Meta:
@@ -133,7 +134,7 @@ class AdminUserSerializer(serializers.ModelSerializer):
             'approval_status','email_verified','is_active','has_password',
             'about','agreed_to_guidelines_at',
             'approved_by_name','approved_at',
-            'date_joined','last_login','blog_count','video_count'
+            'date_joined','last_login','blog_count','video_count','upload_count'
         ]
         read_only_fields = fields
 
