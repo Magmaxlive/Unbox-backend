@@ -251,16 +251,16 @@ class LogoutView(APIView):
         return response
 
 
-def _content_count(model,field='contributor'):
-    """How many items of `model` each user has contributed (0 if none)."""
+def _content_count(model, field='contributor'):
+    """How many `model` rows point to each user through `field` (0 if none)."""
     counts = (
-        model.objects.filter(contributor=OuterRef('pk'))
+        model.objects.filter(**{field: OuterRef('pk')})
         .order_by()
-        .values('contributor')
+        .values(field)
         .annotate(total=Count('pk'))
         .values('total')
     )
-    return Coalesce(Subquery(counts,output_field=IntegerField()),Value(0))
+    return Coalesce(Subquery(counts, output_field=IntegerField()), Value(0))
 
 USER_STATUS_FILTER = {
     # application appear only once the email is confirmed
