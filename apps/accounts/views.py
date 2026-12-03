@@ -182,8 +182,13 @@ class LoginView(TokenObtainPairView):
         return response
 
 class CurrentUserView(generics.RetrieveAPIView):
-    serializer_class = UserSerializer
+    """GET: the signed-in user. PATCH {name}: update their own name."""
+    
     permission_classes = [permissions.IsAuthenticated]
+    http_method_names = ['get','patch']
+
+    def get_serializer_class(self):
+        return ProfileSerializer if self.request.method == 'PATCH' else UserSerializer
 
     def get_object(self):
         return self.request.user
