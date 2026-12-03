@@ -15,10 +15,10 @@ def _require(condition,message):
         raise ValidationError({'detail':message})
 
 
-def invite_contributor(admin,name,email):
+def invite_user(admin,name,email,role=User.Role.CONTRIBUTOR):
     with transaction.atomic():
         user = User.objects.create_user(email=email,password=None,name=name)
-        user.role = User.Role.CONTRIBUTOR
+        user.role = role
         user.approval_status = Status.APPROVED
         user.approved_by = admin
         user.approved_at = timezone.now()

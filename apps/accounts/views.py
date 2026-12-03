@@ -11,7 +11,7 @@ from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from django.middleware.csrf import get_token
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework.decorators import api_view,permission_classes,authentication_classes
-from .permissions import enforce_csrf,IsAdminRole
+from .permissions import enforce_csrf,IsAdminRole,IsSuperAdmin
 from apps.core.pagination import StandardResultsPagination
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.exceptions import AuthenticationFailed
@@ -276,7 +276,7 @@ class UsersListCreateview(generics.ListCreateAPIView):
     POST /api/v1/auth/users/  {name, email}: invite a contributor
     """
     pagination_class = StandardResultsPagination
-    permission_classes = [permissions.IsAuthenticated,IsAdminRole]
+    permission_classes = [permissions.IsAuthenticated,IsSuperAdmin]
     serializer_class = AdminUserSerializer
     filter_backends = [DjangoFilterBackend,filters.SearchFilter,filters.OrderingFilter]
     filterset_fields = ['role']
@@ -308,13 +308,13 @@ class UsersListCreateview(generics.ListCreateAPIView):
     def create(self, request, *args, **kwargs):
         serializer = InviteuserSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = invite_contributor(request.user,**serializer.validated_data)
+        user = invite_user(request.user,**serializer.validated_data)
         return Response(AdminUserSerializer(user).data,status=status.HTTP_201_CREATED)
 
 
 class UserCountsView(APIView):
     """GET /api/v1/auth/users/counts/  Tab counts and the sidebar badge."""
-    permission_classes = [permissions.IsAuthenticated,IsAdminRole]
+    permission_classes = [permissions.IsAuthenticated,IsSuperAdmin]
 
     def get(self,request):
         return Response({
@@ -324,7 +324,7 @@ class UserCountsView(APIView):
 
 class UserActionView(APIView):
     """POST /api/v1/auth/users/<id>/<action>/"""
-    permission_classes = [permissions.IsAuthenticated,IsAdminRole]
+    permission_classes = [permissions.IsAuthenticated,IsSuperAdmin]
     action = None
 
     MESSAGES = {
