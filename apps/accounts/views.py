@@ -491,3 +491,44 @@ class ChangeEmailRequestView(APIView):
         return Response({
             'detail' : f'We sent a confirmation link to {new_email}. Your email changes once you open it.'
         })
+
+
+class ChangeEmailConfirmView(APIView):
+    """POST /api/v1/auth/change-email/confirm/  {token} from the emailed link."""
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+
+    INVALID = 'This link is ivalid, has expired, or has already been used.'
+
+    def post(self,request):
+        enforce_csrf(request)
+
+        payload = read_email_change_token(request.data.get('token',''))
+        user = User.objects.filter(pk=payload['uid']).first() if payload else None
+
+        # the account's email must still be the one the link was made for (single use)
+        if not user or user.email != payload['old']:
+            return Response({'detail':self.INVALID}, status=status.HTTP_400_BAD_REQUEST)
+
+        new_email = payload['new']
+        if User.objects.filter(email__iexact=new_email).exclude(pk=user.pk).exists():
+            return Response(
+                {'detail':'That email is now used by another account.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        old_email = user.email
+        try:
+            with transaction.atomic():
+                user.email = new_email
+                user.email_verified = True  # the link proves they own it
+                user.save(update_fields=['email','email_verified'])
+                send_email_changed_notice(old_email,user.name,new_email)
+        except IntegrityError:
+            # registered by someone else at the same moment
+            return Response(
+                {'detail':'That email is now used by another account.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response({'detail':'Your email has been changed.','email':new_email})
