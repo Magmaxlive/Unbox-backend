@@ -18,6 +18,8 @@ from rest_framework.exceptions import AuthenticationFailed
 from django.contrib.auth.tokens import default_token_generator
 from .services import *
 
+from django.db import IntegrityError
+
 from django.db.models import Count,IntegerField,OuterRef,Q,Subquery,Value
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
@@ -26,8 +28,9 @@ from .sessions import logout_everywhere
 from django.db import transaction
 from rest_framework.throttling import ScopedRateThrottle
 
-from .account_emails import send_verification_email
+from .account_emails import send_verification_email,send_email_change_confirmation,send_email_changed_notice
 from .tokens import email_verification_token,user_from_uid
+from .email_change import read_email_change_token
 
 from rest_framework_simplejwt.settings import api_settings as jwt_settings
 from rest_framework_simplejwt.state import token_backend
@@ -469,3 +472,22 @@ class ChangePasswordView(APIView):
         response = Response({'detail': 'Your password has been changed.'})
         set_auth_cookies(response, refresh.access_token, refresh)
         return response
+
+
+class ChangeEmailRequestView(APIView):
+    """POST /api/v1/auth/change-email/  {new_email, current_password}. Logged in."""
+    permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'account_email'
+
+    def post(self,request):
+        serializer = ChangeEmailSerializer(data=request.data,context={'request':request})
+        serializer.is_valid(raise_exception=True)
+        new_email = serializer.validated_data['new_email']
+
+        with transaction.atomic():
+            send_email_change_confirmation(request.user,new_email)
+
+        return Response({
+            'detail' : f'We sent a confirmation link to {new_email}. Your email changes once you open it.'
+        })
