@@ -200,3 +200,16 @@ class ChangePasswordSerializer(NewPasswordMixin, serializers.Serializer):
 class EmailRequestSerializer(serializers.Serializer):
     """Just a valid email address (forgot password, resend confirmation)."""
     email = serializers.EmailField()
+
+class ProfileSerializer(serializers.ModelSerializer):
+    """The signed-in user's own profile: only the name is editable here."""
+    class Meta:
+        model = User
+        fields = ['id','email','name','role']
+        read_only_fields = ['id','email','role']
+
+    def validate_name(self,value):
+        value = value.strip()
+        if not value :
+            raise serializers.ValidationError('Please enter you name.')
+        return value
