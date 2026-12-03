@@ -14,6 +14,11 @@ def _require(condition,message):
     if not condition :
         raise ValidationError({'detail':message})
 
+def _require_managable(actor,user,verb):
+    """Super admins can manage everyone except themselves and other super admins."""
+    _require(user.pk != actor.pk, f"You can't {verb} your own account.")
+    _require(not user.is_super_admin, 'Super admin accounts are managed in Django admin.')
+
 
 def invite_user(admin,name,email,role=User.Role.CONTRIBUTOR):
     with transaction.atomic():
@@ -47,8 +52,7 @@ def decline_application(user,reason=''):
         user.delete() #no content exist
 
 def deactivate_user(admin,user):
-    _require(user.pk != admin.pk , "Your can't deactivate your own account.")
-    _require(user.role != User.Role.ADMIN, 'Admin accounts are managed in Django admin.')
+    _require_managable(admin,user,'deactivate')
     _require(user.is_active,'This account is already deactivated.')
 
     with transaction.atomic():
@@ -57,13 +61,15 @@ def deactivate_user(admin,user):
         logout_everywhere(user)  #refresh tokens cancelled.
     return user
 
-def reactivate_user(user):
+def reactivate_user(admin,user):
+    _require_managable(admin, user, 'reactivate')
     _require(not user.is_active, 'This account is already active.')
     user.is_active = True
     user.save(update_fields=['is_active'])
     return user
 
 def send_password_link(admin,user):
+    _require_managable(admin, user, 'send a password link to')
     _require(user.is_active and user.is_approved,'Only active,approved account can be sent a password link.')
 
     with transaction.atomic():
@@ -79,8 +85,7 @@ def delete_user(admin,user):
     from apps.videos.models import Video
     from apps.media_assets.models import Media_asset
 
-    _require(user.pk != admin.pk , "You can't delete your own account.")
-    _require(user.role != User.Role.ADMIN , "Admin accounts are managed in Django admin.")
+    _require_managable(admin,user,'delete')
 
     has_content = (
         Blog.objects.filter(contributor=user).exists()
