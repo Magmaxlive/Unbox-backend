@@ -181,7 +181,7 @@ class LoginView(TokenObtainPairView):
         set_auth_cookies(response,access_token,refresh_token)
         return response
 
-class CurrentUserView(generics.RetrieveAPIView):
+class CurrentUserView(generics.RetrieveUpdateAPIView):
     """GET: the signed-in user. PATCH {name}: update their own name."""
     
     permission_classes = [permissions.IsAuthenticated]
