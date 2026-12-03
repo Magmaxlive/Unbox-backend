@@ -18,6 +18,8 @@ from rest_framework.exceptions import AuthenticationFailed
 from django.contrib.auth.tokens import default_token_generator
 from .services import *
 
+from django.db import IntegrityError
+
 from django.db.models import Count,IntegerField,OuterRef,Q,Subquery,Value
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
@@ -26,8 +28,9 @@ from .sessions import logout_everywhere
 from django.db import transaction
 from rest_framework.throttling import ScopedRateThrottle
 
-from .account_emails import send_verification_email
+from .account_emails import send_verification_email,send_email_change_confirmation,send_email_changed_notice
 from .tokens import email_verification_token,user_from_uid
+from .email_change import read_email_change_token
 
 from rest_framework_simplejwt.settings import api_settings as jwt_settings
 from rest_framework_simplejwt.state import token_backend
@@ -181,9 +184,14 @@ class LoginView(TokenObtainPairView):
         set_auth_cookies(response,access_token,refresh_token)
         return response
 
-class CurrentUserView(generics.RetrieveAPIView):
-    serializer_class = UserSerializer
+class CurrentUserView(generics.RetrieveUpdateAPIView):
+    """GET: the signed-in user. PATCH {name}: update their own name."""
+    
     permission_classes = [permissions.IsAuthenticated]
+    http_method_names = ['get','patch']
+
+    def get_serializer_class(self):
+        return ProfileSerializer if self.request.method == 'PATCH' else UserSerializer
 
     def get_object(self):
         return self.request.user
@@ -464,3 +472,63 @@ class ChangePasswordView(APIView):
         response = Response({'detail': 'Your password has been changed.'})
         set_auth_cookies(response, refresh.access_token, refresh)
         return response
+
+
+class ChangeEmailRequestView(APIView):
+    """POST /api/v1/auth/change-email/  {new_email, current_password}. Logged in."""
+    permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'account_email'
+
+    def post(self,request):
+        serializer = ChangeEmailSerializer(data=request.data,context={'request':request})
+        serializer.is_valid(raise_exception=True)
+        new_email = serializer.validated_data['new_email']
+
+        with transaction.atomic():
+            send_email_change_confirmation(request.user,new_email)
+
+        return Response({
+            'detail' : f'We sent a confirmation link to {new_email}. Your email changes once you open it.'
+        })
+
+
+class ChangeEmailConfirmView(APIView):
+    """POST /api/v1/auth/change-email/confirm/  {token} from the emailed link."""
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+
+    INVALID = 'This link is ivalid, has expired, or has already been used.'
+
+    def post(self,request):
+        enforce_csrf(request)
+
+        payload = read_email_change_token(request.data.get('token',''))
+        user = User.objects.filter(pk=payload['uid']).first() if payload else None
+
+        # the account's email must still be the one the link was made for (single use)
+        if not user or user.email != payload['old']:
+            return Response({'detail':self.INVALID}, status=status.HTTP_400_BAD_REQUEST)
+
+        new_email = payload['new']
+        if User.objects.filter(email__iexact=new_email).exclude(pk=user.pk).exists():
+            return Response(
+                {'detail':'That email is now used by another account.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        old_email = user.email
+        try:
+            with transaction.atomic():
+                user.email = new_email
+                user.email_verified = True  # the link proves they own it
+                user.save(update_fields=['email','email_verified'])
+                send_email_changed_notice(old_email,user.name,new_email)
+        except IntegrityError:
+            # registered by someone else at the same moment
+            return Response(
+                {'detail':'That email is now used by another account.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response({'detail':'Your email has been changed.','email':new_email})

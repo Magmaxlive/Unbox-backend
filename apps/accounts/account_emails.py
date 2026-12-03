@@ -2,6 +2,24 @@ from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
 from .emails import send_email
 from .tokens import email_verification_token,encode_uid
+from .email_change import email_change_link
+
+# email change
+def send_email_change_confirmation(user,new_email):
+    send_email(
+        to=new_email,
+        subject='Confirm your new email for Unbox',
+        template='email_change_confirm',
+        context={'name':user.name,'link':email_change_link(user,new_email),'new_email':new_email}
+    )
+
+def send_email_changed_notice(old_email,name,new_email):
+    send_email(
+        to=old_email,
+        subject='Your Unbox email was changed',
+        template='email_changed_notice',
+        context={'name':name,'new_email':new_email}
+    )
 
 # signup
 

@@ -1,0 +1,7 @@
+Hi {{ name }},
+
+The email on your Unbox account was just changed to {{ new_email }}. From now on, use that address to log in.
+
+If you didn't make this change, contact the Unbox team straight away so we can secure your account.
+
+Unbox · Stories from New Zealand

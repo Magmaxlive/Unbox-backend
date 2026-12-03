@@ -29,4 +29,8 @@ urlpatterns = [
     path('password-reset/', PasswordResetRequestView.as_view(), name='password_reset'),
     path('password-reset/confirm/', PasswordResetConfirmView.as_view(), name='password_reset_confirm'),
     path('change-password/', ChangePasswordView.as_view(), name='change_password'),
+
+    # email change
+    path('change-email/',ChangeEmailRequestView.as_view(),name='change_email'),
+    path('change-email/confirm/',ChangeEmailConfirmView.as_view(),name='change_email_confirm'),
 ]

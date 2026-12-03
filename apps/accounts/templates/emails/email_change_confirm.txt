@@ -1,0 +1,9 @@
+Hi {{ name }},
+
+You asked to change your Unbox email to {{ new_email }}. Confirm it's yours:
+
+{{ link }}
+
+Until you confirm, your account keeps its current email. This link expires in 3 days. If you didn't ask for this, you can ignore this email.
+
+Unbox · Stories from New Zealand

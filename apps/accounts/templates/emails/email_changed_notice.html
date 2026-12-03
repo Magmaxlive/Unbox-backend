@@ -1,0 +1,6 @@
+{% extends "emails/_layout.html" %}
+{% block content %}
+  <p>Hi {{ name }},</p>
+  <p>The email on your Unbox account was just changed to <strong>{{ new_email }}</strong>. From now on, use that address to log in.</p>
+  <p><strong>If you didn't make this change,</strong> contact the Unbox team straight away so we can secure your account.</p>
+{% endblock %}
