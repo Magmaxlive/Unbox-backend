@@ -73,3 +73,15 @@ class IsOwnerOrAdmin(BasePermission):
             self.message = 'You can only edit or delete draft or rejected content.'
             return False
         return True
+
+class IsSuperAdmin(BasePermission):
+   """Admins who also manage users. Content permissions are unaffected."""
+   message = 'Only super admins can manage users.' 
+
+   def has_permission(self, request, view):
+       user = request.user
+       return (
+           user.is_authenticated
+           and user.role == 'admin'
+           and getattr(user, 'is_super_admin', False)
+       )

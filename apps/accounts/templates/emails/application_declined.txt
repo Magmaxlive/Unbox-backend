@@ -1,0 +1,8 @@
+Hi {{ name }},
+Thanks for your interest in contributing to Unbox. After reviewing your application, we're not able to approve it at this time.
+  {% if reason %}
+    {{ reason|linebreaksbr }}
+  {% endif %}
+You're welcome to apply again in the future.
+
+Unbox · Stories from New Zealand

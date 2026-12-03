@@ -5,8 +5,9 @@ from .models import User
 @admin.register(User)
 class CustomUserAdmin(UserAdmin):
     ordering = ('email',)
-    list_display = ('email', 'name', 'role', 'is_staff', 'is_active')
+    list_display = ('email', 'name', 'role', 'is_staff', 'is_active','approval_status','email_verified','is_active')
     search_fields = ('email', 'name')
+    list_filter = ('role','approval_status','email_verified','is_active')
 
     fieldsets = (
         (None, {'fields': ('email', 'password')}),
@@ -16,6 +17,7 @@ class CustomUserAdmin(UserAdmin):
                 'is_active',
                 'is_staff',
                 'is_superuser',
+                'approval_status',
                 'groups',
                 'user_permissions',
             )

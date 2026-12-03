@@ -149,6 +149,12 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.IsAuthenticated",
     ],
      "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+     # per ip imits for public account endpoints (counts kept in cache)
+    'DEFAULT_THROTTLE_RATES' : {
+        'signup' : '5/hour',
+        'account_email' : '5/hour',
+    },
+    'EXCEPTION_HANDLER': 'apps.core.exceptions.api_exception_handler',
 }
 
 SPECTACULAR_SETTINGS = {
@@ -158,6 +164,11 @@ SPECTACULAR_SETTINGS = {
 }
 
 # token blacklisting and rotation
+
+# Session cookie names: unique to Unbox, so other apps on localhost
+# (or a shared parent domain) can't collide with them
+AUTH_COOKIE_ACCESS = 'unbox_access'
+AUTH_COOKIE_REFRESH = 'unbox_refresh'
 
 from datetime import timedelta
 
@@ -236,3 +247,27 @@ MEDIA_VIDEO_STATUS_CHECK_SECONDS = 15  # at most one AWS check per asset per 15 
 # CLOUDFRONT 
 CLOUDFRONT_DISTRIBUTION_ID = os.getenv('CLOUDFRONT_DISTRIBUTION_ID','')
 MEDIA_PREVIEW_URL_EXPIRY_SECONDS = 3600   # signed links for unpublished videos
+
+# Email (Resend via django-anymail)
+RESEND_API_KEY = os.getenv('RESEND_API_KEY','')
+
+if RESEND_API_KEY:
+    MAILERS = {
+        'default': {
+            'BACKEND': 'anymail.backends.resend.EmailBackend',
+        },
+    }
+    # Anymail reads its credentials from its own setting
+    ANYMAIL = {'RESEND_API_KEY': RESEND_API_KEY}
+else:
+    # no key (teammates, tests): print emails in the runserver terminal instead
+    MAILERS = {
+        'default': {
+            'BACKEND': 'django.core.mail.backends.console.EmailBackend',
+        },
+    }
+
+DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'Unbox <onboarding@resend.dev>')
+
+DASHBOARD_URL = os.getenv('DASHBOARD_URL','http://localhost:5173').rstrip('/')
+

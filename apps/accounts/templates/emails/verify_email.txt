@@ -1,0 +1,11 @@
+Hi {{ name }},
+
+Thanks for applying to contribute to Unbox. Please confirm your email address:
+
+{{ link }}
+
+Once confirmed, our team will review your application. We'll email you when it's approved.
+
+This link expires in 3 days. If you didn't sign up for Unbox, you can ignore this email.
+
+Unbox · Stories from New Zealand
