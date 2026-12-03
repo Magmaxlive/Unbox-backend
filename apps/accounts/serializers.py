@@ -59,7 +59,7 @@ class LoginSerializer(TokenObtainPairSerializer):
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ['id','email','name','role']
+        fields = ['id','email','name','role','is_super_admin']
         read_only_fields = fields
 
 
@@ -130,7 +130,7 @@ class AdminUserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = [
-            'id','email','name','role',
+            'id','email','name','role','is_super_admin',
             'approval_status','email_verified','is_active','has_password',
             'about','agreed_to_guidelines_at',
             'approved_by_name','approved_at',
@@ -143,6 +143,10 @@ class AdminUserSerializer(serializers.ModelSerializer):
         return obj.has_usable_password()
 
 class InviteuserSerializer(serializers.Serializer):
+    role = serializers.ChoiceField(
+        choices=[User.Role.CONTRIBUTOR,User.Role.ADMIN],
+        default=User.Role.CONTRIBUTOR
+    )
     name = serializers.CharField(max_length=150)
     email = serializers.EmailField()
 
