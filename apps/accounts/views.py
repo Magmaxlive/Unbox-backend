@@ -29,6 +29,9 @@ from rest_framework.throttling import ScopedRateThrottle
 from .account_emails import send_verification_email
 from .tokens import email_verification_token,user_from_uid
 
+from rest_framework_simplejwt.settings import api_settings as jwt_settings
+from rest_framework_simplejwt.state import token_backend
+
 # Create your views here.
 @ensure_csrf_cookie
 @api_view(['GET'])
@@ -185,6 +188,24 @@ class CurrentUserView(generics.RetrieveAPIView):
     def get_object(self):
         return self.request.user
 
+def _session_end_reason(refresh_token):
+    """
+    Why a refresh failed, for the dashboard's message. The token's signature and
+    expiry are verified (so a forged token reveals nothing); the blacklist isn't,
+    since a deactivated user's tokens are blacklisted on purpose.
+    """
+    try:
+        payload = token_backend.decode(refresh_token, verify=True)
+    except Exception:
+        return 'expired'   # malformed, tampered or genuinely expired
+
+    user = User.objects.filter(pk=payload.get(jwt_settings.USER_ID_CLAIM)).first()
+    if user and not user.is_active:
+        return 'account_deactivated'
+    if user and not user.is_approved:
+        return 'pending_approval'
+    return 'expired'
+
 class CookieTokenRefreshView(APIView):
     permission_classes = [permissions.AllowAny]
     authentication_classes = []
@@ -210,13 +231,9 @@ class CookieTokenRefreshView(APIView):
         try:
             serializer.is_valid(raise_exception=True)
 
-        except AuthenticationFailed:
-            # the token is fine, but the account can't log in (deactivated)
-            return self._end_session('account_deactivated')
-
-        except (InvalidToken, TokenError):
-            # expired, blacklisted or unreadable refresh token
-            return self._end_session('expired')
+        except (InvalidToken, TokenError, AuthenticationFailed):
+            # expired, blacklisted (e.g. deactivated: tokens cancelled) or refused
+            return self._end_session(_session_end_reason(refresh_token))
 
         tokens = serializer.validated_data
 
@@ -349,7 +366,7 @@ class UserActionView(APIView):
         elif self.action == 'deactivate':
             deactivate_user(admin,user)
         elif self.action == 'reactivate':
-            reactivate_user(user)
+            reactivate_user(admin,user)
         elif self.action == 'send-password-link':
             send_password_link(admin,user)
         elif self.action == 'delete':
