@@ -205,7 +205,7 @@ class ProfileSerializer(serializers.ModelSerializer):
     """The signed-in user's own profile: only the name is editable here."""
     class Meta:
         model = User
-        fields = ['id','email','name','role']
+        fields = ['id','email','name','role','email_notifications']
         read_only_fields = ['id','email','role']
 
     def validate_name(self,value):

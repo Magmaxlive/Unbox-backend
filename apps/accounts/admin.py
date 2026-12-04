@@ -17,9 +17,11 @@ class CustomUserAdmin(UserAdmin):
                 'is_active',
                 'is_staff',
                 'is_superuser',
+                'email_notifications',
                 'approval_status',
                 'groups',
                 'user_permissions',
+               
             )
         }),
         ('Important dates', {'fields': ('last_login', 'date_joined')}),

@@ -7,7 +7,13 @@ People are never notified about their own actions.
 from django.db import transaction
 from .models import Notification
 
+from django.conf import settings
+
 Kind = Notification.Kind
+
+# these also send an email (if the person has notification emails on)
+EMAIL_KINDS = {Kind.PUBLISHED, Kind.REJECTED, Kind.DELETED, Kind.VIDEO_FAILED}
+
 TITLE_MAX=300
 
 def _short(text,limit=80):
@@ -19,17 +25,38 @@ def _content_kind(content):
 def _content_link(content):
     return f'/{content._meta.verbose_name_plural}?view={content.pk}' 
 
-def notify(recipient,kind,title,message='',link='',actor=None):
-    """Queue one notification (skipped if the recipient did it themselves)."""
-    if recipient is None or (actor is not None and recipient.pk == actor.pk):
-        return
-    transaction.on_commit(lambda : Notification.objects.create(
+
+def _create_and_email(recipient, kind, title, message, link):
+    Notification.objects.create(
         recipient=recipient,
         kind=kind,
         title=title[:TITLE_MAX],
         message=message,
-        link=link
-    ))
+        link=link,
+    )
+
+    if kind in EMAIL_KINDS and recipient.email_notifications and recipient.is_active:
+        from apps.accounts.emails import send_email   # local: avoid import cycles
+
+        send_email(
+            to=recipient.email,
+            subject=title[:TITLE_MAX],
+            template='notification',
+            context={
+                'name': recipient.name,
+                'title': title,
+                'message': message,
+                'link': f'{settings.DASHBOARD_URL}{link}' if link else '',
+            },
+        )
+
+
+def notify(recipient, kind, title, message='', link='', actor=None):
+    """Queue one notification, plus its email for key events.
+    Skipped if the recipient did it themselves. Runs after commit."""
+    if recipient is None or (actor is not None and recipient.pk == actor.pk):
+        return
+    transaction.on_commit(lambda: _create_and_email(recipient, kind, title, message, link))
 
 # ── editorial events ──
 

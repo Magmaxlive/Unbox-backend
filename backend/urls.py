@@ -24,7 +24,7 @@ urlpatterns = [
     path('api/v1/reviews/',include('apps.reviews.urls')),
 
     # notifications
-    path('api/v1/notifications',include('api.notifications.urls')),
+    path('api/v1/notifications/',include('apps.notifications.urls')),
 
     # drf spectacular
     path('api/schema/',SpectacularAPIView.as_view(),name='schema'),
