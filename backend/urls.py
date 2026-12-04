@@ -26,6 +26,10 @@ urlpatterns = [
     # notifications
     path('api/v1/notifications/',include('apps.notifications.urls')),
 
+    # dashboard
+    path('api/v1/dashboard/',include('apps.reviews.dashboard_urls')),
+
+
     # drf spectacular
     path('api/schema/',SpectacularAPIView.as_view(),name='schema'),
     path('api/docs/',SpectacularSwaggerView.as_view(url_name='schema'),name='swagger-ui')
