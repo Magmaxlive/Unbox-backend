@@ -98,6 +98,14 @@ class User(AbstractUser):
             models.UniqueConstraint(Lower('email'),name='unique_user_email_ci'),
         ]
 
+    def save(self, *args, **kwargs):
+        # a super admin is always an approved admin who can sign in to Django admin
+        if self.is_superuser:
+            self.role = self.Role.ADMIN
+            self.is_staff = True
+            self.approval_status = self.ApprovalStatus.APPROVED
+        super().save(*args, **kwargs)
+
     def __str__(self):
         return self.email
 

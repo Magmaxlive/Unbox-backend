@@ -14,9 +14,9 @@ class CustomUserAdmin(UserAdmin):
         ('Personal info', {'fields': ('name', 'role')}),
         ('Permissions', {
             'fields': (
+                'is_superuser',
                 'is_active',
                 'is_staff',
-                'is_superuser',
                 'email_notifications',
                 'approval_status',
                 'groups',
