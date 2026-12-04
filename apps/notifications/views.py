@@ -22,3 +22,13 @@ class NotificationListView(generics.ListAPIView):
         if self.request.query_params.get('unread') in ('1','true'):
             queryset = queryset.filter(read_at__isnull=True)
         return queryset
+
+
+class UnreadCountView(APIView):
+    """GET /api/v1/notifications/unread-count/  For the bell badge (cheap, polled)."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self,request):
+        count = Notification.objects.filter(recipient=request.user, read_at__isnull=True).count()
+        return Response({'count':count})
