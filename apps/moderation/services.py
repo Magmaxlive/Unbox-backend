@@ -102,6 +102,9 @@ def perform_transition(content, user, transition, reason=''):
             note=reason if transition == 'reject' else '',
         )
 
+        from apps.notifications.services import notify_transition
+        notify_transition(locked,user,transition,reason)
+
         # Phase 3: transaction.on_commit(lambda: notify_transition(locked, user, transition))
 
     return locked
