@@ -45,3 +45,15 @@ class MarkReadView(APIView):
             notification.read_at = timezone.now()
             notification.save(update_fields=['read_at'])
         return Response(NotificationSerializer(notification).data)
+
+
+class MarkAllReadView(APIView):
+    """POST /api/v1/notifications/read-all/"""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        updated = Notification.objects.filter(
+            recipient=request.user, read_at__isnull=True,
+        ).update(read_at=timezone.now())
+        return Response({'updated': updated})
