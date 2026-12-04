@@ -32,3 +32,16 @@ class UnreadCountView(APIView):
     def get(self,request):
         count = Notification.objects.filter(recipient=request.user, read_at__isnull=True).count()
         return Response({'count':count})
+
+
+class MarkReadView(APIView):
+    """POST /api/v1/notifications/<id>/read/"""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self,request,id):
+        notification = get_object_or_404(Notification,pk=id,recipient=request.user)
+        if notification.read_at is None:
+            notification.read_at = timezone.now()
+            notification.save(update_fields=['read_at'])
+        return Response(NotificationSerializer(notification).data)
