@@ -99,12 +99,36 @@ class User(AbstractUser):
         ]
 
     def save(self, *args, **kwargs):
-        # a super admin is always an approved admin who can sign in to Django admin
-        if self.is_superuser:
-            self.role = self.Role.ADMIN
-            self.is_staff = True
-            self.approval_status = self.ApprovalStatus.APPROVED
+        from django.core.exceptions import ValidationError
+        from .guards import LAST_SUPER_ADMIN_MESSAGE, is_active_super_admin, other_active_super_admins_exist
+
+        if self.pk:
+            before = (
+                type(self).objects.filter(pk=self.pk)
+                .values('is_superuser', 'is_staff', 'is_active', 'role')
+                .first()
+            )
+            was_super_admin = before and is_active_super_admin(**before)
+            still_super_admin = is_active_super_admin(
+                is_superuser=self.is_superuser, is_staff=self.is_staff,
+                is_active=self.is_active, role=self.role,
+            )
+            if was_super_admin and not still_super_admin and not other_active_super_admins_exist(self):
+                raise ValidationError(LAST_SUPER_ADMIN_MESSAGE)
+
         super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        from django.db.models import ProtectedError
+        from .guards import LAST_SUPER_ADMIN_MESSAGE, is_active_super_admin, other_active_super_admins_exist
+
+        if is_active_super_admin(
+            is_superuser=self.is_superuser, is_staff=self.is_staff,
+            is_active=self.is_active, role=self.role,
+        ) and not other_active_super_admins_exist(self):
+            raise ProtectedError(LAST_SUPER_ADMIN_MESSAGE, {self})
+
+        return super().delete(*args, **kwargs)
 
     def __str__(self):
         return self.email
