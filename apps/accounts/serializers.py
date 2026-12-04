@@ -57,9 +57,10 @@ class LoginSerializer(TokenObtainPairSerializer):
 
 
 class UserSerializer(serializers.ModelSerializer):
+    is_super_admin = serializers.BooleanField(source='is_superuser',read_only=True)
     class Meta:
         model = User
-        fields = ['id','email','name','role','is_super_admin']
+        fields = ['id','email','name','role','is_super_admin','email_notifications','admin_digest_emails']
         read_only_fields = fields
 
 
@@ -126,6 +127,7 @@ class AdminUserSerializer(serializers.ModelSerializer):
     video_count = serializers.IntegerField(read_only=True,default=0)
     upload_count = serializers.IntegerField(read_only=True,default=0)
     has_password = serializers.SerializerMethodField()
+    is_super_admin = serializers.BooleanField(source='is_superuser',read_only=True)
 
     class Meta:
         model = User
@@ -205,7 +207,7 @@ class ProfileSerializer(serializers.ModelSerializer):
     """The signed-in user's own profile: only the name is editable here."""
     class Meta:
         model = User
-        fields = ['id','email','name','role']
+        fields = ['id','email','name','role','email_notifications','admin_digest_emails']
         read_only_fields = ['id','email','role']
 
     def validate_name(self,value):

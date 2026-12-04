@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     'apps.media_assets',
     'apps.core',
     'apps.reviews',
+    'apps.notifications',
 
     # Third party
     'rest_framework',

@@ -50,6 +50,8 @@ class EditorialActivityMixin:
                 ContentActivity.record(
                     instance,user,Action.EDITED,changed_fields=changed_fields,
                 )
+                from apps.notifications.services import notify_edited
+                notify_edited(instance, self.request.user, changed_fields)
 
 
     def perform_destroy(self,instance):
@@ -61,6 +63,13 @@ class EditorialActivityMixin:
                 user,
                 Action.DELETED,
                 from_status=instance.status
+            )
+            from apps.notifications.services import notify_deleted
+            notify_deleted(
+                author=instance.contributor,
+                actor=self.request.user,
+                kind_label=instance._meta.verbose_name,
+                title=instance.title,
             )
             instance.delete()
 

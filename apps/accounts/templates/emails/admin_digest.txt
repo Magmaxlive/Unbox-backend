@@ -1,0 +1,17 @@
+Hi {{ name }},
+
+Here's what's waiting for you on Unbox today.
+{% if review_count %}
+{{ review_count }} item{{ review_count|pluralize }} waiting for review (oldest: {{ review_oldest }})
+{% for item in review_items %}- {{ item.title }} ({{ item.kind }}, by {{ item.author }}, {{ item.waiting }})
+{% endfor %}
+Open the review queue: {{ dashboard_url }}/admin/review
+{% endif %}{% if application_count %}
+{{ application_count }} new contributor application{{ application_count|pluralize }} (oldest: {{ application_oldest }})
+{% for applicant in applicants %}- {{ applicant.name }} ({{ applicant.waiting }})
+{% endfor %}
+Review applications: {{ dashboard_url }}/admin/users?status=pending
+{% endif %}
+You get this summary once a day, only when something is waiting. You can turn it off the daily summary in Settings: {{ dashboard_url }}/settings
+
+Unbox · Stories from New Zealand

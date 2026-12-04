@@ -1,0 +1,11 @@
+Hi {{ name }},
+
+{{ title }}
+{% if message %}
+{{ message }}
+{% endif %}{% if link %}
+Open in Unbox: {{ link }}
+{% endif %}
+You're getting this because notification emails are on. You can turn them off in Settings: {{ dashboard_url }}/settings
+
+Unbox · Stories from New Zealand

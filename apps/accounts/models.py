@@ -24,7 +24,7 @@ class UserManager(BaseUserManager):
         extra_fields.setdefault('is_superuser',True)
         extra_fields.setdefault('role',User.Role.ADMIN)
         extra_fields.setdefault('email_verified',True)
-        extra_fields.setdefault('is_super_admin', True)
+        
 
         if extra_fields.get('is_staff') is not True:
             raise ValueError('Superuser must have is_staff=True')
@@ -84,8 +84,8 @@ class User(AbstractUser):
         related_name='approved_users',
     )
     approved_at = models.DateTimeField(null=True,blank=True)
-    # Granted only in Django admin. Content rules are unaffected: they are admins.
-    is_super_admin = models.BooleanField(default=False)
+    email_notifications = models.BooleanField(default=True)
+    admin_digest_emails = models.BooleanField(default=True)
 
     USERNAME_FIELD = 'email'
     REQUIRED_FIELDS = ['name']
@@ -98,9 +98,42 @@ class User(AbstractUser):
             models.UniqueConstraint(Lower('email'),name='unique_user_email_ci'),
         ]
 
+    def save(self, *args, **kwargs):
+        from django.core.exceptions import ValidationError
+        from .guards import LAST_SUPER_ADMIN_MESSAGE, is_active_super_admin, other_active_super_admins_exist
+
+        if self.pk:
+            before = (
+                type(self).objects.filter(pk=self.pk)
+                .values('is_superuser', 'is_staff', 'is_active', 'role')
+                .first()
+            )
+            was_super_admin = before and is_active_super_admin(**before)
+            still_super_admin = is_active_super_admin(
+                is_superuser=self.is_superuser, is_staff=self.is_staff,
+                is_active=self.is_active, role=self.role,
+            )
+            if was_super_admin and not still_super_admin and not other_active_super_admins_exist(self):
+                raise ValidationError(LAST_SUPER_ADMIN_MESSAGE)
+
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        from django.db.models import ProtectedError
+        from .guards import LAST_SUPER_ADMIN_MESSAGE, is_active_super_admin, other_active_super_admins_exist
+
+        if is_active_super_admin(
+            is_superuser=self.is_superuser, is_staff=self.is_staff,
+            is_active=self.is_active, role=self.role,
+        ) and not other_active_super_admins_exist(self):
+            raise ProtectedError(LAST_SUPER_ADMIN_MESSAGE, {self})
+
+        return super().delete(*args, **kwargs)
+
     def __str__(self):
         return self.email
 
     @property
     def is_approved(self):
         return self.approval_status == self.ApprovalStatus.APPROVED
+

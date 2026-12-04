@@ -402,6 +402,11 @@ def _fail_processed_video(asset, reason, extra_keys=()):
     asset.failure_reason = reason
     asset.save(update_fields=['status', 'failure_reason', 'duration', 'updated_at'])
 
+    # tell each contributor using this file why it failed
+    from apps.notifications.services import notify_video_failed
+    for video in asset.videos.all():
+        notify_video_failed(video, reason)
+
 
 def _finish_video_processing(asset, job):
     from apps.videos.models import Video   # avoid importing videos at load time

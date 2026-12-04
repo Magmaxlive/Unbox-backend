@@ -129,6 +129,17 @@ class VerifyEmailView(APIView):
         user.email_verified = True
         user.save(update_fields=['email_verified'])
 
+         # the application is now visible to admins: let them know
+        if not user.is_approved:
+            from apps.notifications.services import notify_admins, Kind
+            about = user.about.strip()
+            notify_admins(
+                kind=Kind.NEW_APPLICATION,
+                title=f'New contributor application: {user.name}',
+                message=(about[:200] + '…') if len(about) > 200 else about,
+                link='/admin/users?status=pending',
+            )
+
         return Response({
             'detail' : 'Thanks, your email is confirmed. Our team will review your application.',
             'approval_status' : user.approval_status,
@@ -303,8 +314,7 @@ class UsersListCreateview(generics.ListCreateAPIView):
     pagination_class = StandardResultsPagination
     permission_classes = [permissions.IsAuthenticated,IsSuperAdmin]
     serializer_class = AdminUserSerializer
-    filter_backends = [DjangoFilterBackend,filters.SearchFilter,filters.OrderingFilter]
-    filterset_fields = ['role']
+    filter_backends = [filters.SearchFilter,filters.OrderingFilter]
     search_fields = ['name','email']
     ordering_fields = ['date_joined','name','last_login']
 
@@ -323,6 +333,14 @@ class UsersListCreateview(generics.ListCreateAPIView):
             .select_related('approved_by')
             .annotate(blog_count=_content_count(Blog),video_count=_content_count(Video),upload_count=_content_count(Media_asset,'uploaded_by'))
         )
+
+        role = self.request.query_params.get('role')
+        if role == 'super_admin':
+            queryset = queryset.filter(role=User.Role.ADMIN,is_superuser=True)
+        if role == 'admin':
+            queryset = queryset.filter(role=User.Role.ADMIN,is_superuser=False)
+        if role == 'contributor':
+            queryset = queryset.filter(role=User.Role.CONTRIBUTOR)
 
         # peding : oldest application first
         if self.request.query_params.get('status') == 'pending':
