@@ -138,7 +138,7 @@ def bulk_delete(model, user, ids):
                 from_status=locked.status,
             )
             from apps.notifications.services import notify_deleted
-            notify_deleted(locked.contributor, user, locked._meta.verbose_name, locked.title)
+            notify_deleted(locked.contributor, user, locked._meta.verbose_name, locked.title, email=False)
             locked.delete()
 
         succeeded.append(str(pk))

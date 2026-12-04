@@ -26,7 +26,7 @@ def _content_link(content):
     return f'/{content._meta.verbose_name_plural}?view={content.pk}' 
 
 
-def _create_and_email(recipient, kind, title, message, link):
+def _create_and_email(recipient, kind, title, message, link, email=True):
     Notification.objects.create(
         recipient=recipient,
         kind=kind,
@@ -35,7 +35,7 @@ def _create_and_email(recipient, kind, title, message, link):
         link=link,
     )
 
-    if kind in EMAIL_KINDS and recipient.email_notifications and recipient.is_active:
+    if email and kind in EMAIL_KINDS and recipient.email_notifications and recipient.is_active:
         from apps.accounts.emails import send_email   # local: avoid import cycles
 
         send_email(
@@ -51,12 +51,12 @@ def _create_and_email(recipient, kind, title, message, link):
         )
 
 
-def notify(recipient, kind, title, message='', link='', actor=None):
-    """Queue one notification, plus its email for key events.
+def notify(recipient, kind, title, message='', link='', actor=None, email=True):
+    """Queue one notification (plus its email for key events, unless email=False).
     Skipped if the recipient did it themselves. Runs after commit."""
     if recipient is None or (actor is not None and recipient.pk == actor.pk):
         return
-    transaction.on_commit(lambda: _create_and_email(recipient, kind, title, message, link))
+    transaction.on_commit(lambda: _create_and_email(recipient, kind, title, message, link, email))
 
 # ── editorial events ──
 
@@ -119,15 +119,15 @@ def notify_edited(content, actor, changed_fields=()):
     )
 
 
-def notify_deleted(author, actor, kind_label, title):
+def notify_deleted(author, actor, kind_label, title, email=True):
     """Called with plain values: the content is gone by the time this runs."""
     notify(
         recipient=author,
         kind=Kind.DELETED,
         title=f'Your {kind_label} "{_short(title)}" was removed',
         actor=actor,
+        email=email,
     )
-
 
 def notify_video_failed(video, reason):
     notify(
