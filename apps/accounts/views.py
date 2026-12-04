@@ -129,6 +129,17 @@ class VerifyEmailView(APIView):
         user.email_verified = True
         user.save(update_fields=['email_verified'])
 
+         # the application is now visible to admins: let them know
+        if not user.is_approved:
+            from apps.notifications.services import notify_admins, Kind
+            about = user.about.strip()
+            notify_admins(
+                kind=Kind.NEW_APPLICATION,
+                title=f'New contributor application: {user.name}',
+                message=(about[:200] + '…') if len(about) > 200 else about,
+                link='/admin/users?status=pending',
+            )
+
         return Response({
             'detail' : 'Thanks, your email is confirmed. Our team will review your application.',
             'approval_status' : user.approval_status,

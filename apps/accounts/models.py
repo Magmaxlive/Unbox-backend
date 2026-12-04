@@ -87,6 +87,7 @@ class User(AbstractUser):
     email_notifications = models.BooleanField(default=True)
     # Granted only in Django admin. Content rules are unaffected: they are admins.
     is_super_admin = models.BooleanField(default=False)
+    admin_digest_emails = models.BooleanField(default=True)
 
     USERNAME_FIELD = 'email'
     REQUIRED_FIELDS = ['name']
@@ -105,3 +106,9 @@ class User(AbstractUser):
     @property
     def is_approved(self):
         return self.approval_status == self.ApprovalStatus.APPROVED
+
+    def save(self, *args, **kwargs):
+        # a dashboard super admin is always an admin
+        if self.is_super_admin:
+            self.role = self.Role.ADMIN
+        super().save(*args, **kwargs)

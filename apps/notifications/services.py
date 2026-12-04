@@ -65,8 +65,30 @@ TRANSITION_NOTICES = {
     'reject': (Kind.REJECTED, 'Your {kind} "{title}" needs changes', None),   # message = the reason
 }
 
+def notify_admins(kind, title, message='', link='', actor=None):
+    """Every active, approved admin (except whoever did it)."""
+    from apps.accounts.models import User   # local: avoid import cycles
+
+    admins = User.objects.filter(
+        role=User.Role.ADMIN,
+        is_active=True,
+        approval_status=User.ApprovalStatus.APPROVED,
+    )
+    for admin in admins:
+        notify(admin, kind, title, message, link, actor=actor)
+
 
 def notify_transition(content,actor,transition,reason=''):
+    if transition == 'submit':
+        notify_admins(
+            kind=Kind.SUBMITTED,
+            title=f'New {_content_kind(content)} to review: "{_short(content.title)}"',
+            message=f'Submitted by {content.contributor.name}.',
+            # the Review page, with this item's preview open
+            link=f'/admin/review?view={_content_kind(content)}:{content.pk}',
+            actor=actor,
+        )
+        return
     if transition not in TRANSITION_NOTICES:
         return
     kind,title,message = TRANSITION_NOTICES[transition]
@@ -115,3 +137,4 @@ def notify_video_failed(video, reason):
         message=reason,
         link=f'/videos/{video.pk}/edit',
     )
+

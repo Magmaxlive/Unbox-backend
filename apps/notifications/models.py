@@ -9,6 +9,8 @@ class Notification(models.Model):
         EDITED = 'edited', 'Edited by an admin'
         DELETED = 'deleted', 'Deleted by an admin'
         VIDEO_FAILED = 'video_failed', 'Video processing failed'
+        SUBMITTED = 'submitted', 'Submitted for review'
+        NEW_APPLICATION = 'new_application', 'New contributor application'
 
     id = models.UUIDField(primary_key=True,default=uuid.uuid4,editable=False)
     recipient = models.ForeignKey(

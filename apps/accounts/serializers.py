@@ -59,7 +59,7 @@ class LoginSerializer(TokenObtainPairSerializer):
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ['id','email','name','role','is_super_admin','email_notifications']
+        fields = ['id','email','name','role','is_super_admin','email_notifications','admin_digest_emails']
         read_only_fields = fields
 
 
@@ -205,7 +205,7 @@ class ProfileSerializer(serializers.ModelSerializer):
     """The signed-in user's own profile: only the name is editable here."""
     class Meta:
         model = User
-        fields = ['id','email','name','role','email_notifications']
+        fields = ['id','email','name','role','email_notifications','admin_digest_emails']
         read_only_fields = ['id','email','role']
 
     def validate_name(self,value):
