@@ -84,6 +84,7 @@ class User(AbstractUser):
         related_name='approved_users',
     )
     approved_at = models.DateTimeField(null=True,blank=True)
+    email_notifications = models.BooleanField(default=True)
     # Granted only in Django admin. Content rules are unaffected: they are admins.
     is_super_admin = models.BooleanField(default=False)
 

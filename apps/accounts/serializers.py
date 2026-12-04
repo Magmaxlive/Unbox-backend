@@ -59,7 +59,7 @@ class LoginSerializer(TokenObtainPairSerializer):
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ['id','email','name','role','is_super_admin']
+        fields = ['id','email','name','role','is_super_admin','email_notifications']
         read_only_fields = fields
 
 
