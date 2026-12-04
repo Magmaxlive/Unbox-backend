@@ -75,13 +75,5 @@ class IsOwnerOrAdmin(BasePermission):
         return True
 
 class IsSuperAdmin(BasePermission):
-   """Admins who also manage users. Content permissions are unaffected."""
-   message = 'Only super admins can manage users.' 
-
-   def has_permission(self, request, view):
-       user = request.user
-       return (
-           user.is_authenticated
-           and user.role == 'admin'
-           and getattr(user, 'is_super_admin', False)
-       )
+    def has_permission(self, request, view):
+        return bool(request.user and request.user.is_authenticated and request.user.is_superuser)

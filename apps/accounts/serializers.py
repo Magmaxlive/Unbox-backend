@@ -57,6 +57,7 @@ class LoginSerializer(TokenObtainPairSerializer):
 
 
 class UserSerializer(serializers.ModelSerializer):
+    is_super_admin = serializers.BooleanField(source='is_superuser',read_only=True)
     class Meta:
         model = User
         fields = ['id','email','name','role','is_super_admin','email_notifications','admin_digest_emails']
@@ -126,6 +127,7 @@ class AdminUserSerializer(serializers.ModelSerializer):
     video_count = serializers.IntegerField(read_only=True,default=0)
     upload_count = serializers.IntegerField(read_only=True,default=0)
     has_password = serializers.SerializerMethodField()
+    is_super_admin = serializers.BooleanField(source='is_superuser',read_only=True)
 
     class Meta:
         model = User

@@ -17,7 +17,7 @@ def _require(condition,message):
 def _require_managable(actor,user,verb):
     """Super admins can manage everyone except themselves and other super admins."""
     _require(user.pk != actor.pk, f"You can't {verb} your own account.")
-    _require(not user.is_super_admin, 'Super admin accounts are managed in Django admin.')
+    _require(not user.is_superuser, 'Super admin accounts are managed in Django admin.')
 
 
 def invite_user(admin,name,email,role=User.Role.CONTRIBUTOR):

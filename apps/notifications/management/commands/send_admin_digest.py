@@ -83,7 +83,7 @@ class Command(BaseCommand):
         sent = 0
         for admin in admins:
             # applications only for super admins
-            application_count = len(applications) if admin.is_super_admin else 0
+            application_count = len(applications) if admin.is_superuser else 0
             if not review_count and not application_count:
                 continue   # nothing waiting for this admin today
 

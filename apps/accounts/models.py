@@ -24,7 +24,7 @@ class UserManager(BaseUserManager):
         extra_fields.setdefault('is_superuser',True)
         extra_fields.setdefault('role',User.Role.ADMIN)
         extra_fields.setdefault('email_verified',True)
-        extra_fields.setdefault('is_super_admin', True)
+        
 
         if extra_fields.get('is_staff') is not True:
             raise ValueError('Superuser must have is_staff=True')
@@ -85,8 +85,6 @@ class User(AbstractUser):
     )
     approved_at = models.DateTimeField(null=True,blank=True)
     email_notifications = models.BooleanField(default=True)
-    # Granted only in Django admin. Content rules are unaffected: they are admins.
-    is_super_admin = models.BooleanField(default=False)
     admin_digest_emails = models.BooleanField(default=True)
 
     USERNAME_FIELD = 'email'
@@ -107,8 +105,3 @@ class User(AbstractUser):
     def is_approved(self):
         return self.approval_status == self.ApprovalStatus.APPROVED
 
-    def save(self, *args, **kwargs):
-        # a dashboard super admin is always an admin
-        if self.is_super_admin:
-            self.role = self.Role.ADMIN
-        super().save(*args, **kwargs)
