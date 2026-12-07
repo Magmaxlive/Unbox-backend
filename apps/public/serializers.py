@@ -81,3 +81,30 @@ class PublicVideoDetailSerializer(PublicVideoListSerializer):
             'width' : asset.width,
             'height' : asset.height,
         }
+
+# blogs
+
+def reading_minutes(html):
+    words = len(re.findall(r'\w+', strip_tags(html or '')))
+    return max (1, round(words / WORDS_PER_MINUTE))
+
+class PublicBlogListSerializer(serializers.ModelSerializer):
+    category = PublicCategorySerializer(read_only=True)
+    contributor_name = serializers.CharField(source='contributor.name', read_only=True)
+    cover_image = MediaImageSummarySerializer(read_only=True)
+    reading_minutes = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Blog
+        fields = [
+            'slug','title','excerpt','cover_image','category',
+            'contributor_name','published_at','reading_minutes'
+        ]
+
+    def get_reading_miuntes(self,obj):
+        return reading_minutes(obj.content)
+
+
+class PublicBlogDetailSerializer(PublicBlogListSerializer):
+    class Meta(PublicBlogListSerializer.Meta):
+        fields = PublicBlogListSerializer.Meta.fields + ['content','updated_at']
