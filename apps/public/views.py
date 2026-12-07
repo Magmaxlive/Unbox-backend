@@ -1,3 +1,93 @@
 from django.shortcuts import render
+from django.db.models import Count,Q
+from django.shortcuts import get_object_or_404
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import cache_control
+from rest_framework import generics
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
-# Create your views here.
+from apps.blogs.models import Blog
+from apps.videos.models import Video
+from apps.categories.models import Category
+from apps.core.pagination import StandardResultsPagination
+
+from .serializers import *
+from .throttles import PublicRateThrottle
+
+RELATED_LIMIT = 6
+
+def published_videos():
+    return (
+        Video.objects.filter(status='published')
+        .select_related('contributor','category','thumbnail','media_asset')
+        .order_by('-published_at')
+    )
+
+def published_blogs():
+    return(
+        Blog.objects.filter(status='published')
+        .select_related('contributor','category','cover_images')
+        .order_by('-published_at')
+    )
+
+def categories_with_content():
+    return(
+        Category.objects.filter(is_active=True)
+        .annotate(
+            video_count=Count('videos',filter=Q(videos__status='published'),distinct=True),
+            blog_count=Count('blogs',filter=Q(blogs__status='published'),distinct=True),
+        )
+        .filter(Q(video_count__gt=0) | Q(blog_count__gt=0))
+        .order_by('name')
+    )
+
+@method_decorator(cache_control(public=True,max_age=60), name='dispatch')
+class PublicView(APIView):
+    """Base: no auth, no cookies, no CSRF; rate-limited; briefly cacheable."""
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [PublicRateThrottle]
+
+@method_decorator(cache_control(public=True,max_age=60),name='dispatch')
+class PublicListView(generics.ListAPIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [PublicRateThrottle]
+    pagination_class = StandardResultsPagination
+
+    def filter_by_category(self,queryset):
+        slug = self.queryset.query_params.get('category')
+        return queryset.filter(category__slug=slug) if slug else queryset
+
+
+class HomeView(PublicView):
+    """GET /api/v1/public/home/  Everything the home page needs, in one request."""
+
+    def get(self,request):
+        context = {'request':request}
+        return Response({
+            'latest_videos':PublicVideoListSerializer(published_videos()[:4],many=True, context=context).data,
+            'latest_blogs':PublicBlogListSerializer(published_blogs()[:4],many=True,context=context).data,
+            'categories':PublicCategoryWithCountSerializer(categories_with_content(),many=True).data,
+        })
+
+class VideoListView(PublicListView):
+   """GET /api/v1/public/videos/?category=<slug>&page="""
+   serializer_class = PublicVideoListSerializer
+
+   def get_queryset(self):
+       return self.filter_by_category(published_videos()) 
+
+
+class VideoDetailView(PublicView):
+    """GET /api/v1/public/videos/<slug>/  The video, its player, and related videos."""
+
+    def get(self,request,slug):
+        video = get_object_or_404(published_videos(),slug=slug)
+        related = published_videos().filter(category=video.category).exclude(pk=video.pk)[:RELATED_LIMIT]
+        return Response({
+            'video':PublicVideoDetailSerializer(video,context={'request':request}).data,
+            'related':PublicVideoListSerializer(related,many=True,context={'request':request}).data,
+        })
