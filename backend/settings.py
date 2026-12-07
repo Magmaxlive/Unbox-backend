@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     'apps.core',
     'apps.reviews',
     'apps.notifications',
+    'apps.public',
 
     # Third party
     'rest_framework',
@@ -154,6 +155,7 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES' : {
         'signup' : '5/hour',
         'account_email' : '5/hour',
+        'public' : '300/minute',
     },
     'EXCEPTION_HANDLER': 'apps.core.exceptions.api_exception_handler',
 }
@@ -272,3 +274,4 @@ DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'Unbox <onboarding@resend.d
 
 DASHBOARD_URL = os.getenv('DASHBOARD_URL','http://localhost:5173').rstrip('/')
 
+PUBLIC_SITE_API_KEY = os.getenv('PUBLIC_SITE_API_KEY','')
