@@ -29,6 +29,9 @@ urlpatterns = [
     # dashboard
     path('api/v1/dashboard/',include('apps.reviews.dashboard_urls')),
 
+    # public
+    path('api/v1/public/',include('apps.public.urls')),
+
 
     # drf spectacular
     path('api/schema/',SpectacularAPIView.as_view(),name='schema'),
