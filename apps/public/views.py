@@ -91,3 +91,39 @@ class VideoDetailView(PublicView):
             'video':PublicVideoDetailSerializer(video,context={'request':request}).data,
             'related':PublicVideoListSerializer(related,many=True,context={'request':request}).data,
         })
+
+
+class BlogListView(PublicListView):
+    """GET /api/v1/public/blogs/?category=<slug>&page="""
+    serializer_class = PublicBlogListSerializer
+
+    def get_queryset(self):
+        return self.filter_by_category(published_blogs())
+
+
+class BlogDetailsView(PublicView):
+    """GET /api/v1/public/blogs/<slug>/  The article and related articles."""
+
+    def get(self,request,slug):
+        blog = get_object_or_404(published_blogs(),slug=slug)
+        related = published_blogs.filter(category=blog.category).exclude(pk=blog.pk)[:RELATED_LIMIT]
+
+        return Response({
+            'blog' : PublicBlogDetailSerializer(blog,context={'request':request}).data,
+            'related' : PublicBlogListSerializer(related,many=True,context={'request':request}).data,
+        })
+
+
+class CategoryListView(PublicView):
+    """GET /api/v1/public/categories/  Active categories with published content."""
+
+    def get(self,request):
+        return Response(PublicCategoryWithCountSerializer(categories_with_content(),many=True).data)
+
+
+class CategoryDetailView(PublicView):
+    """GET /api/v1/public/categories/<slug>/"""
+
+    def get(self,request,slug):
+        category = get_object_or_404(categories_with_content(),slug=slug)
+        return Response(PublicCategoryWithCountSerializer(category).data)
