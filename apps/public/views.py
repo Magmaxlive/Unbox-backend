@@ -127,3 +127,14 @@ class CategoryDetailView(PublicView):
     def get(self,request,slug):
         category = get_object_or_404(categories_with_content(),slug=slug)
         return Response(PublicCategoryWithCountSerializer(category).data)
+
+
+class SitemapView(PublicView):
+    """GET /api/v1/public/sitemap/  Everything published, for sitemap.xml."""
+
+    def get(self,request):
+        return Response({
+            'videos':list(published_videos().values('slug','updated_at')),
+            'blogs':list(published_blogs().values('slug','updated_at')),
+            'categories':list(categories_with_content().values('slug')),
+        })
