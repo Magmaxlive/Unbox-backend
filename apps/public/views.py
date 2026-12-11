@@ -28,7 +28,7 @@ def published_videos():
 def published_blogs():
     return(
         Blog.objects.filter(status='published')
-        .select_related('contributor','category','cover_images')
+        .select_related('contributor','category','cover_image')
         .order_by('-published_at')
     )
 
@@ -58,7 +58,7 @@ class PublicListView(generics.ListAPIView):
     pagination_class = StandardResultsPagination
 
     def filter_by_category(self,queryset):
-        slug = self.queryset.query_params.get('category')
+        slug = self.request.query_params.get('category')
         return queryset.filter(category__slug=slug) if slug else queryset
 
 
@@ -106,7 +106,7 @@ class BlogDetailsView(PublicView):
 
     def get(self,request,slug):
         blog = get_object_or_404(published_blogs(),slug=slug)
-        related = published_blogs.filter(category=blog.category).exclude(pk=blog.pk)[:RELATED_LIMIT]
+        related = published_blogs().filter(category=blog.category).exclude(pk=blog.pk)[:RELATED_LIMIT]
 
         return Response({
             'blog' : PublicBlogDetailSerializer(blog,context={'request':request}).data,

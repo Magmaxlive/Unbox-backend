@@ -22,7 +22,7 @@ def cdn_url(key):
 class PublicCategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = Category
-        fields = ['name','slug']
+        fields = ['name','slug','color_hex', 'text_color_hex','description']
 
 class PublicCategoryWithCountSerializer(PublicCategorySerializer):
     video_count = serializers.IntegerField(read_only=True)
@@ -47,7 +47,7 @@ class PublicVideoListSerializer(serializers.ModelSerializer):
         ]
 
     def get_summary(self,obj):
-        text = ''.join(obj.description.split())
+        text = ' '.join(obj.description.split())
         return text if len(text) <= 200 else text[:199].rstrip() + '_'
 
     def get_is_vertical(self,obj):
@@ -101,7 +101,7 @@ class PublicBlogListSerializer(serializers.ModelSerializer):
             'contributor_name','published_at','reading_minutes'
         ]
 
-    def get_reading_miuntes(self,obj):
+    def get_reading_minutes(self,obj):
         return reading_minutes(obj.content)
 
 

@@ -50,7 +50,13 @@ INSTALLED_APPS = [
     'corsheaders',
     'drf_spectacular',
     "rest_framework_simplejwt.token_blacklist",
-    'django_filters'
+    'django_filters',
+
+    # django-admin
+    "unfold",
+    "unfold.contrib.filters",   # better list filters
+    "unfold.contrib.forms",     # better form widgets
+    "django.contrib.admin",
 ]
 
 MIDDLEWARE = [
@@ -275,3 +281,18 @@ DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'Unbox <onboarding@resend.d
 DASHBOARD_URL = os.getenv('DASHBOARD_URL','http://localhost:5173').rstrip('/')
 
 PUBLIC_SITE_API_KEY = os.getenv('PUBLIC_SITE_API_KEY','')
+
+
+from django.urls import reverse_lazy
+
+UNFOLD = {
+    "SITE_TITLE": "Unbox admin",
+    "SITE_HEADER": "Unbox",
+    "SITE_URL": "/",
+    "SHOW_HISTORY": True,
+    "ENVIRONMENT": "apps.core.admin_env.environment_label",
+    "SIDEBAR": {
+        "show_search": True,
+        "show_all_applications": True,
+    },
+}

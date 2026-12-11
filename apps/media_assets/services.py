@@ -260,7 +260,9 @@ def _video_original_key(extension):
 
 def create_video_upload(user, video, file_name, file_size, mime_type):
     """
-    Start a multipart upload for `video` and attach the new asset to it.
+    Start a multipart upload for `video`. The new asset is only *pending*:
+    the video keeps its current file until the upload completes, so a
+    cancelled or failed replacement leaves the old video in place.
     The browser then uploads parts straight to S3.
     """
     extension = settings.MEDIA_ALLOWED_VIDEO_TYPES[mime_type]
@@ -280,11 +282,10 @@ def create_video_upload(user, video, file_name, file_size, mime_type):
             multipart_upload_id=upload_id,
         )
 
-        # the new file replaces any earlier upload (that asset becomes unused
-        # and is removed later by cleanup_media)
-        video.media_asset = asset
-        video.duration = None
-        video.save(update_fields=['media_asset', 'duration', 'updated_at'])
+        # a newer upload supersedes an unfinished one (that asset becomes
+        # unused and is removed later by cleanup_media)
+        video.pending_media_asset = asset
+        video.save(update_fields=['pending_media_asset', 'updated_at'])
 
     return asset
 
@@ -308,6 +309,26 @@ def sign_video_parts(asset, part_numbers):
     ]
 
 
+def _clear_pending(asset):
+    """Forget this upload on its video. The video's current file is untouched."""
+    from apps.videos.models import Video   # avoid importing videos at load time
+    Video.objects.filter(pending_media_asset=asset).update(pending_media_asset=None)
+
+
+def _attach_uploaded_video(asset):
+    """
+    The upload is complete and checked: it now replaces the video's file.
+    The earlier asset becomes unused and is removed later by cleanup_media.
+    """
+    from apps.videos.models import Video
+    Video.objects.filter(pending_media_asset=asset).update(
+        media_asset=asset,
+        pending_media_asset=None,
+        duration=None,
+        updated_at=timezone.now(),
+    )
+
+
 def _fail_video_upload(asset, reason):
     if asset.multipart_upload_id:
         storage.abort_multipart_upload(asset.storage_key, asset.multipart_upload_id)
@@ -316,6 +337,8 @@ def _fail_video_upload(asset, reason):
     asset.failure_reason = reason
     asset.multipart_upload_id = ''
     asset.save(update_fields=['status', 'failure_reason', 'multipart_upload_id', 'updated_at'])
+
+    _clear_pending(asset)
 
 
 def complete_video_upload(asset, parts):
@@ -357,13 +380,14 @@ def complete_video_upload(asset, parts):
     asset.multipart_upload_id = ''
     asset.save(update_fields=['multipart_upload_id', 'updated_at'])
 
-        # a renamed image or document is refused before we pay for processing
+    # a renamed image or document is refused before we pay for processing
     if not _looks_like_mp4_or_mov(storage.read_object_start(asset.storage_key)):
         storage.delete_objects([asset.storage_key])
         asset.multipart_upload_id = ''
         _fail_video_upload(asset, "This file isn't an MP4 or MOV video.")
         raise ValidationError({'detail': "This file isn't an MP4 or MOV video. Please upload a different file."})
 
+    _attach_uploaded_video(asset)
     start_video_processing(asset)
 
     return asset
@@ -421,7 +445,7 @@ def _finish_video_processing(asset, job):
 
     asset.duration = duration
 
-        # a still image or broken file can come out as a near-zero-length "video"
+    # a still image or broken file can come out as a near-zero-length "video"
     if duration < MIN_VIDEO_SECONDS or not video_details.get('WidthInPx'):
         _fail_processed_video(
             asset,
@@ -576,4 +600,4 @@ def batched_cdn_invalidation():
        yield
    finally:
        _cdn_batch.reset(token)
-       _invalidate_now(keys) 
+       _invalidate_now(keys)

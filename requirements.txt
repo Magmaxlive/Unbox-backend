@@ -47,3 +47,4 @@ tzdata==2026.5
 uritemplate==4.2.0
 urllib3==2.8.0
 wrapt==2.5.2
+django-unfold==0.112.0

@@ -73,42 +73,30 @@ class CustomUserAdmin(UserAdmin):
     form = UserAdminForm
 
     fieldsets = (
-        (None, {"fields": ("email", "password")}),
-        ("Personal info", {"fields": ("name", "role")}),
-        (
-            "Permissions",
-            {
-                "fields": (
-                    "is_superuser",
-                    "is_active",
-                    "is_staff",
-                    "email_notifications",
-                    "approval_status",
-                    "groups",
-                    "user_permissions",
-                )
-            },
-        ),
-        ("Important dates", {"fields": ("last_login", "date_joined")}),
+        ('Account', {'fields': ('email', 'name', 'role',)}),
+        ('Super admin', {
+            'fields': ('is_superuser',),
+            'description': 'Ticking Superuser gives Django admin access and the Admin role. '
+                           'Only active, approved accounts can be made super admins.',
+        }),
+        ('Status', {'fields': (
+            'is_active', 'approval_status', 'approved_by', 'approved_at',
+            'email_verified', 'agreed_to_guidelines_at',
+        )}),
+        # ('Email settings', {'fields': ('email_notifications', 'admin_digest_emails')}),
+        ('Dates', {'fields': ('last_login', 'date_joined')}),
     )
 
-    add_fieldsets = (
-        (
-            None,
-            {
-                "classes": ("wide",),
-                "fields": (
-                    "email",
-                    "name",
-                    "role",
-                    "password1",
-                    "password2",
-                ),
-            },
-        ),
+    readonly_fields = (
+        'email','name',
+        'approved_by', 'approved_at',
+        'email_verified', 'agreed_to_guidelines_at',
+        'last_login', 'date_joined',
     )
 
-    filter_horizontal = ("groups", "user_permissions")
+    def has_add_permission(self, request):
+        # users are added from the dashboard (Invite user), which emails a set-password link
+        return False
 
     def _is_last_super_admin(self, user):
         return (

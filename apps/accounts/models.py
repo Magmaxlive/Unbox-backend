@@ -98,9 +98,43 @@ class User(AbstractUser):
             models.UniqueConstraint(Lower('email'),name='unique_user_email_ci'),
         ]
 
+    SUPERUSER_REQUIRES_ACTIVE_MESSAGE = (
+        'Only active, approved accounts can be made super admins. '
+        'Activate or approve this account first.'
+    )
+
+    def _grants_superuser(self):
+        """True when this save would turn Superuser on (it wasn't on before)."""
+        if not self.is_superuser:
+            return False
+        if not self.pk:
+            return True
+        was = type(self).objects.filter(pk=self.pk).values_list('is_superuser', flat=True).first()
+        return not was   # also True for a new user whose pk is set but isn't saved yet
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+        super().clean()
+        if self._grants_superuser() and not (self.is_active and self.is_approved):
+            raise ValidationError({'is_superuser': self.SUPERUSER_REQUIRES_ACTIVE_MESSAGE})
+
     def save(self, *args, **kwargs):
         from django.core.exceptions import ValidationError
         from .guards import LAST_SUPER_ADMIN_MESSAGE, is_active_super_admin, other_active_super_admins_exist
+
+        # backstop for code that skips clean() (shell, scripts)
+        if self._grants_superuser() and not (self.is_active and self.is_approved):
+            raise ValidationError(self.SUPERUSER_REQUIRES_ACTIVE_MESSAGE)
+
+        # Superuser is the single switch: it grants Django admin access and the Admin role.
+        # Unticking it removes Django admin access but keeps the role (they stay a content admin).
+        self.is_staff = self.is_superuser
+        if self.is_superuser:
+            self.role = self.Role.ADMIN
+
+        update_fields = kwargs.get('update_fields')
+        if update_fields is not None and 'is_superuser' in update_fields:
+            kwargs['update_fields'] = {*update_fields, 'is_staff', 'role'}
 
         if self.pk:
             before = (
