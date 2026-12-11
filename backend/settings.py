@@ -25,6 +25,10 @@ ALLOWED_HOSTS = []
 # Application definition
 
 INSTALLED_APPS = [
+    # django-admin
+    "unfold",
+    "unfold.contrib.filters",   # better list filters
+    "unfold.contrib.forms",     # better form widgets
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
@@ -52,11 +56,7 @@ INSTALLED_APPS = [
     "rest_framework_simplejwt.token_blacklist",
     'django_filters',
 
-    # django-admin
-    "unfold",
-    "unfold.contrib.filters",   # better list filters
-    "unfold.contrib.forms",     # better form widgets
-    "django.contrib.admin",
+    
 ]
 
 MIDDLEWARE = [
@@ -137,7 +137,8 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
-STATIC_URL = 'static/'
+STATIC_URL = "/static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
 
 
 # Email
@@ -296,3 +297,13 @@ UNFOLD = {
         "show_all_applications": True,
     },
 }
+
+PUBLIC_SITE_URL = os.environ.get("PUBLIC_SITE_URL", "http://localhost:3000")
+
+UNFOLD = {
+    "SITE_TITLE": "Unbox admin",
+    "SITE_HEADER": "Unbox",
+    "SITE_URL": PUBLIC_SITE_URL,
+    # ... the rest unchanged
+}
+
