@@ -307,3 +307,9 @@ UNFOLD = {
     # ... the rest unchanged
 }
 
+
+# REVALIDATION
+PUBLIC_SITE_REVALIDATE_URL = os.getenv('PUBLIC_SITE_REVALIDATE_URL', '')
+PUBLIC_SITE_REVALIDATE_SECRET = os.getenv('PUBLIC_SITE_REVALIDATE_SECRET', '')
+# Wait a moment so a publish's file copy can finish before the site re-renders.
+PUBLIC_SITE_REVALIDATE_DELAY = float(os.getenv('PUBLIC_SITE_REVALIDATE_DELAY', '3'))
