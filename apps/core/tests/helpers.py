@@ -53,7 +53,7 @@ TEST_SETTINGS = dict(
     DASHBOARD_URL='http://dashboard.unbox.test',
 )
 
-DEFAULT_RATES = {'signup': '1000/hour', 'account_email': '1000/hour', 'public': '1000/minute'}
+DEFAULT_RATES = {'signup': '1000/hour', 'account_email': '1000/hour', 'public': '1000/minute','login':'1000/minute'}
 
 
 @contextmanager
