@@ -6,6 +6,7 @@ plus a poster frame, written under the private videos/ prefix.
 
 import boto3
 from django.conf import settings
+from .aws import aws_credentials
 
 BOX_SIZE = 1280                  # short side 720 for 16:9 and 9:16 video
 MP4_MODIFIER = '-720p'
@@ -17,8 +18,7 @@ def get_mediaconvert_client():
     return boto3.client(
         'mediaconvert',
         region_name=settings.AWS_S3_REGION,
-        aws_access_key_id=settings.AWS_ACCESS_KEY_ID,
-        aws_secret_access_key=settings.AWS_SECRET_ACCESS_KEY,
+        **aws_credentials(),
     )
 
 
