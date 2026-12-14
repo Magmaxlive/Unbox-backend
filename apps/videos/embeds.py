@@ -10,6 +10,9 @@ from urllib.parse import parse_qs, urlparse
 
 import requests
 from django.conf import settings
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 class EmbedError(Exception):
@@ -31,7 +34,7 @@ PROVIDER_LABELS = {
 
 YOUTUBE_ID = r'[A-Za-z0-9_-]{11}'
 OEMBED_TIMEOUT_SECONDS = 6
-
+INSTAGRAM_OUR_SIDE_ERROR_CODES = {190, 200, 368}
 
 def _normalise_host(hostname):
     host = (hostname or '').lower()
@@ -130,6 +133,30 @@ def _oembed_endpoint(provider):
         ),
     }[provider]
 
+def _oembed_request_options(parsed):
+    """Query parameters and headers for the platform's oEmbed lookup."""
+    params = {'url': parsed.canonical_url}
+    headers = {}
+
+    if parsed.provider == 'instagram':
+        token = getattr(settings, 'INSTAGRAM_OEMBED_ACCESS_TOKEN', '')
+        if token:
+            headers['Authorization'] = f'Bearer {token}'
+    else:
+        params['format'] = 'json'
+
+    return params, headers
+
+
+def _graph_error_code(response):
+    """The Graph API error code in an error response, or None."""
+    try:
+        body = response.json()
+    except ValueError:
+        return None
+    error = body.get('error') if isinstance(body, dict) else None
+    return error.get('code') if isinstance(error, dict) else None
+
 
 def verify_embed(parsed):
     """
@@ -140,11 +167,13 @@ def verify_embed(parsed):
         return
 
     label = PROVIDER_LABELS[parsed.provider]
+    params, headers = _oembed_request_options(parsed)
 
     try:
         response = requests.get(
             _oembed_endpoint(parsed.provider),
-            params={'url': parsed.canonical_url, 'format': 'json'},
+            params=params,
+            headers=headers,
             timeout=OEMBED_TIMEOUT_SECONDS,
         )
     except requests.RequestException:
@@ -152,6 +181,17 @@ def verify_embed(parsed):
 
     if response.status_code == 200:
         return
+
+    if parsed.provider == 'instagram' and response.status_code in (400, 401, 403):
+        code = _graph_error_code(response)
+        if code in INSTAGRAM_OUR_SIDE_ERROR_CODES:
+            # Our setup, not the link: make it visible in the server logs.
+            logger.error(
+                'Instagram oEmbed refused our request (Graph error %s). '
+                'Check INSTAGRAM_OEMBED_URL and INSTAGRAM_OEMBED_ACCESS_TOKEN.',
+                code,
+            )
+            raise EmbedError(f"{label} couldn't check this link right now. Please try again in a moment.")
 
     if response.status_code in (400, 401, 403, 404):
         raise EmbedError(
@@ -161,7 +201,6 @@ def verify_embed(parsed):
 
     # 429 (rate limited), 5xx: the platform, not the link
     raise EmbedError(f"{label} couldn't check this link right now. Please try again in a moment.")
-
 
 def build_player_url(provider, external_id):
     """The iframe URL for an embedded video, built only from provider + id."""
@@ -182,3 +221,6 @@ def build_player_url(provider, external_id):
         return f'https://www.instagram.com/p/{external_id}/embed'
 
     return ''
+
+
+

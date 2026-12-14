@@ -285,6 +285,9 @@ INSTAGRAM_OEMBED_URL = os.getenv(
     'INSTAGRAM_OEMBED_URL',
     'https://graph.facebook.com/v26.0/instagram_oembed',
 )
+# Optional. Meta now allows tokenless oEmbed for public posts; set a token here
+# only if Meta's lookup starts rejecting requests without one.
+INSTAGRAM_OEMBED_ACCESS_TOKEN = os.getenv('INSTAGRAM_OEMBED_ACCESS_TOKEN', '')
 
 # videos (multipart upload straight to S3)
 MEDIA_MAX_VIDEO_BYTES = 500 * 1024 * 1024   # 500 MB
