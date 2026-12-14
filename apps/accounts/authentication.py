@@ -5,6 +5,21 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework import exceptions
 from django.conf import settings
 
+
+def _error_code(error):
+    """
+    The code of an AuthenticationFailed, whichever shape it has.
+    simplejwt puts it in the detail dict ({'detail': ..., 'code': 'user_inactive'}),
+    where get_codes() only returns the generic 'authentication_failed';
+    plain DRF errors have a string detail and get_codes() returns the code.
+    """
+    detail = error.detail
+    if isinstance(detail, dict) and 'code' in detail:
+        return str(detail['code'])
+    codes = error.get_codes()
+    return codes if isinstance(codes, str) else None
+
+
 class CookieJWTAuthentication(JWTAuthentication):
     def enforce_csrf(self,request):
         check = CSRFCheck(lambda request:None)
@@ -33,7 +48,7 @@ class CookieJWTAuthentication(JWTAuthentication):
         try:
             user = super().get_user(validated_token)
         except exceptions.AuthenticationFailed as error:
-            if error.get_codes() == 'user_inactive':
+            if _error_code(error) == 'user_inactive':
                 raise exceptions.AuthenticationFailed({
                     'detail' : 'This account has been deactivated.',
                     'code' : 'account_deactivated',

@@ -102,7 +102,7 @@ def get_transition_denial(user,content,transition):
     if transition == 'publish':
         if not admin:
             return 'Only admins can publish content .'
-        allowed = (Status.DRAFT,Status.PENDING) if author else (Status.PENDING)
+        allowed = (Status.DRAFT,Status.PENDING) if author else (Status.PENDING,)
 
         if status in allowed:
             return None
