@@ -88,7 +88,7 @@ class CustomUserAdmin(BaseUserAdmin, ModelAdmin):
     )
 
     fieldsets = (
-        ('Account', {'fields': ('email', 'name', 'role',)}),
+        ('Account', {'fields': ('email', 'name', 'role','tour_version_seen')}),
         ('Super admin', {
             'fields': ('is_superuser',),
             'description': 'Ticking Superuser gives Django admin access and the Admin role. '

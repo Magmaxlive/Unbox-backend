@@ -14,7 +14,7 @@ def _send(url,secret,tags,delay):
         time.sleep(delay)
     request = urllib.request.Request(
         url,
-        data=json.dump({'tags':tags}).encode(),
+        data=json.dumps({'tags':tags}).encode(),
         headers={'Content-Type':'application/json','X-Revalidate-Secret':secret},
         method='POST',
     )

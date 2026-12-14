@@ -86,6 +86,7 @@ class User(AbstractUser):
     approved_at = models.DateTimeField(null=True,blank=True)
     email_notifications = models.BooleanField(default=True)
     admin_digest_emails = models.BooleanField(default=True)
+    tour_version_seen = models.PositiveSmallIntegerField(default=0)
 
     USERNAME_FIELD = 'email'
     REQUIRED_FIELDS = ['name']
