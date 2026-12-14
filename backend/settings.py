@@ -200,6 +200,7 @@ REST_FRAMEWORK = {
         'signup': '5/hour',
         'account_email': '5/hour',
         'public': '300/minute',
+        'login' : '10/minute',
     },
     # Production: exactly one proxy (Nginx) sits in front. DRF then trusts only
     # the address Nginx appended to X-Forwarded-For, so clients cannot dodge
@@ -213,6 +214,8 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "API documentation for the Unbox platform.",
     "VERSION": "1.0.0",
 }
+
+API_DOCS_ENABLED = env.bool('API_DOCS_ENABLED',default=DEBUG)
 
 
 # ---------------------------------------------------------------------------
