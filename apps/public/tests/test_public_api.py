@@ -284,6 +284,23 @@ class NoAuthNoCsrfTests(UnboxAPITestCase):
                 parts = {part.strip() for part in response['Cache-Control'].split(',')}
                 self.assertEqual(parts, {'public', 'max-age=60'})
 
+    def test_errors_are_never_cached(self):
+        responses = [
+            self.client.get(reverse('public-video-detail', args=['no-such-video'])),
+            self.client.get(reverse('public-blog-detail', args=['no-such-blog'])),
+            self.client.get(reverse('public-category-detail', args=['no-such-category'])),
+            self.client.get(reverse('public-video-list'), {'page': 99}),
+        ]
+        with throttle_rates(public='1/minute'):
+            self.client.get(reverse('public-home'))
+            responses.append(self.client.get(reverse('public-home')))
+            responses.append(self.client.get(reverse('public-video-list')))
+
+        for response in responses:
+            with self.subTest(url=response.request['PATH_INFO'], status=response.status_code):
+                self.assertIn(response.status_code, (404, 429))
+                self.assertEqual(response['Cache-Control'], 'no-store')
+
 
 @override_settings(PUBLIC_SITE_API_KEY='site-key-123')
 class PublicThrottleTests(UnboxAPITestCase):

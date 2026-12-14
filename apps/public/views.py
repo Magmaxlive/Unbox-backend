@@ -1,8 +1,6 @@
 from django.shortcuts import render
 from django.db.models import Count,Q
 from django.shortcuts import get_object_or_404
-from django.utils.decorators import method_decorator
-from django.views.decorators.cache import cache_control
 from rest_framework import generics
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -43,15 +41,26 @@ def categories_with_content():
         .order_by('name')
     )
 
-@method_decorator(cache_control(public=True,max_age=60), name='dispatch')
-class PublicView(APIView):
+class PublicCacheMixin:
+    """
+    Successful responses may be cached briefly by browsers and the CDN;
+    errors (404, 429, ...) never are, so a passing problem isn't served for a minute.
+    """
+    SUCCESS_CACHE_CONTROL = 'public, max-age=60'
+
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(request, response, *args, **kwargs)
+        response['Cache-Control'] = self.SUCCESS_CACHE_CONTROL if response.status_code == 200 else 'no-store'
+        return response
+
+
+class PublicView(PublicCacheMixin, APIView):
     """Base: no auth, no cookies, no CSRF; rate-limited; briefly cacheable."""
     permission_classes = [AllowAny]
     authentication_classes = []
     throttle_classes = [PublicRateThrottle]
 
-@method_decorator(cache_control(public=True,max_age=60),name='dispatch')
-class PublicListView(generics.ListAPIView):
+class PublicListView(PublicCacheMixin, generics.ListAPIView):
     permission_classes = [AllowAny]
     authentication_classes = []
     throttle_classes = [PublicRateThrottle]
