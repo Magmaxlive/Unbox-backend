@@ -2,6 +2,12 @@
 from django.contrib import admin
 from django.urls import path,include
 from drf_spectacular.views import (SpectacularAPIView,SpectacularSwaggerView)
+from django.conf import settings
+from apps.core.admin_cleanup import hide_admin_models
+
+admin.site.site_url = settings.PUBLIC_SITE_URL
+
+hide_admin_models()
 
 urlpatterns = [
     # auth
@@ -28,6 +34,9 @@ urlpatterns = [
 
     # dashboard
     path('api/v1/dashboard/',include('apps.reviews.dashboard_urls')),
+
+    # public
+    path('api/v1/public/',include('apps.public.urls')),
 
 
     # drf spectacular

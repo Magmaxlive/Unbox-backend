@@ -1,7 +1,10 @@
-
 from django import forms
 from django.contrib import admin, messages
-from django.contrib.auth.admin import UserAdmin
+from django.contrib.auth.admin import UserAdmin as BaseUserAdmin, GroupAdmin as BaseGroupAdmin
+from django.contrib.auth.models import Group
+from unfold.admin import ModelAdmin
+from unfold.decorators import display
+from unfold.forms import AdminPasswordChangeForm, UserChangeForm
 
 from .guards import (
     LAST_SUPER_ADMIN_MESSAGE,
@@ -11,8 +14,19 @@ from .guards import (
 from .models import User
 
 
-class UserAdminForm(forms.ModelForm):
-    class Meta:
+# Django's Group model, registered again so it uses the Unfold styling too
+admin.site.unregister(Group)
+
+
+@admin.register(Group)
+class GroupAdmin(BaseGroupAdmin, ModelAdmin):
+    pass
+
+
+class UserAdminForm(UserChangeForm):
+    """Unfold's styled user form, plus the last-super-admin guard."""
+
+    class Meta(UserChangeForm.Meta):
         model = User
         fields = "__all__"
 
@@ -48,16 +62,18 @@ class UserAdminForm(forms.ModelForm):
 
 
 @admin.register(User)
-class CustomUserAdmin(UserAdmin):
+class CustomUserAdmin(BaseUserAdmin, ModelAdmin):
+    form = UserAdminForm
+    change_password_form = AdminPasswordChangeForm
+
     ordering = ("email",)
 
     list_display = (
         "email",
         "name",
-        "role",
-        "is_staff",
+        "display_role",
+        "display_approval",
         "is_active",
-        "approval_status",
         "email_verified",
     )
 
@@ -65,50 +81,69 @@ class CustomUserAdmin(UserAdmin):
 
     list_filter = (
         "role",
+        "is_superuser",
         "approval_status",
         "email_verified",
         "is_active",
     )
 
-    form = UserAdminForm
-
     fieldsets = (
-        (None, {"fields": ("email", "password")}),
-        ("Personal info", {"fields": ("name", "role")}),
-        (
-            "Permissions",
-            {
-                "fields": (
-                    "is_superuser",
-                    "is_active",
-                    "is_staff",
-                    "email_notifications",
-                    "approval_status",
-                    "groups",
-                    "user_permissions",
-                )
-            },
-        ),
-        ("Important dates", {"fields": ("last_login", "date_joined")}),
+        ('Account', {'fields': ('email', 'name', 'role','tour_version_seen')}),
+        ('Super admin', {
+            'fields': ('is_superuser',),
+            'description': 'Ticking Superuser gives Django admin access and the Admin role. '
+                           'Only active, approved accounts can be made super admins.',
+        }),
+        ('Status', {'fields': (
+            'is_active', 'approval_status', 'approved_by', 'approved_at',
+            'email_verified', 'agreed_to_guidelines_at',
+        )}),
+        ('Dates', {'fields': ('last_login', 'date_joined')}),
     )
 
-    add_fieldsets = (
-        (
-            None,
-            {
-                "classes": ("wide",),
-                "fields": (
-                    "email",
-                    "name",
-                    "role",
-                    "password1",
-                    "password2",
-                ),
-            },
-        ),
+    readonly_fields = (
+        'email', 'name',
+        'approved_by', 'approved_at',
+        'email_verified', 'agreed_to_guidelines_at',
+        'last_login', 'date_joined',
     )
 
-    filter_horizontal = ("groups", "user_permissions")
+    # ── list columns: the same labels as the dashboard ──
+
+    @display(
+        description="Role",
+        ordering="role",
+        label={
+            "Super admin": "danger",
+            "Content admin": "info",
+            "Contributor": "success",
+        },
+    )
+    def display_role(self, obj):
+        if obj.is_superuser:
+            return "Super admin"
+        if obj.role == User.Role.ADMIN:
+            return "Content admin"
+        return "Contributor"
+
+    @display(
+        description="Approval",
+        ordering="approval_status",
+        label={
+            "approved": "success",
+            "pending": "warning",
+            "declined": "danger",
+        },
+    )
+    def display_approval(self, obj):
+        # the stored value picks the colour; Unfold shows it as a badge
+        return obj.approval_status
+
+    # ── permissions ──
+
+    def has_add_permission(self, request):
+        # users are added from the dashboard (Invite user), which emails a set-password link
+        return False
 
     def _is_last_super_admin(self, user):
         return (

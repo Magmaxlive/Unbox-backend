@@ -114,6 +114,8 @@ class VideoSerializer(LockedRequiredFieldsMixin,serializers.ModelSerializer):
 
         ready = asset.status == Media_asset.Status.READY
         return {
+            # the dashboard compares this to spot a finished replacement upload
+            'id': str(asset.id),
             'status': asset.status,
             'failure_reason': asset.failure_reason,
             'duration': asset.duration,

@@ -60,7 +60,7 @@ class UserSerializer(serializers.ModelSerializer):
     is_super_admin = serializers.BooleanField(source='is_superuser',read_only=True)
     class Meta:
         model = User
-        fields = ['id','email','name','role','is_super_admin','email_notifications','admin_digest_emails']
+        fields = ['id','email','name','role','is_super_admin','email_notifications','admin_digest_emails','tour_version_seen']
         read_only_fields = fields
 
 
@@ -207,13 +207,18 @@ class ProfileSerializer(serializers.ModelSerializer):
     """The signed-in user's own profile: only the name is editable here."""
     class Meta:
         model = User
-        fields = ['id','email','name','role','email_notifications','admin_digest_emails']
+        fields = ['id','email','name','role','email_notifications','admin_digest_emails','tour_version_seen']
         read_only_fields = ['id','email','role']
 
     def validate_name(self,value):
         value = value.strip()
         if not value :
             raise serializers.ValidationError('Please enter you name.')
+        return value
+
+    def validate_tour_version_seen(self, value):
+        if value > 100:
+            raise serializers.ValidationError('Invalid tour version.')
         return value
 
 

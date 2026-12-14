@@ -28,6 +28,13 @@ class Video(EditorialContent):
     provider = models.CharField(max_length=20,choices=Provider.choices,blank=True)
     external_id = models.CharField(max_length=100,blank=True)
 
+    pending_media_asset = models.ForeignKey(
+        'media_assets.Media_asset',
+        null=True, blank=True,
+        on_delete=models.SET_NULL,
+        related_name='pending_videos',
+    )
+
     # upload: required (validated in the serializer); empty for embeds
     media_asset = models.ForeignKey(
         'media_assets.Media_asset',

@@ -25,6 +25,10 @@ ALLOWED_HOSTS = []
 # Application definition
 
 INSTALLED_APPS = [
+    # django-admin
+    "unfold",
+    "unfold.contrib.filters",   # better list filters
+    "unfold.contrib.forms",     # better form widgets
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
@@ -43,13 +47,16 @@ INSTALLED_APPS = [
     'apps.core',
     'apps.reviews',
     'apps.notifications',
+    'apps.public',
 
     # Third party
     'rest_framework',
     'corsheaders',
     'drf_spectacular',
     "rest_framework_simplejwt.token_blacklist",
-    'django_filters'
+    'django_filters',
+
+    
 ]
 
 MIDDLEWARE = [
@@ -130,7 +137,8 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
-STATIC_URL = 'static/'
+STATIC_URL = "/static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
 
 
 # Email
@@ -154,6 +162,7 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES' : {
         'signup' : '5/hour',
         'account_email' : '5/hour',
+        'public' : '300/minute',
     },
     'EXCEPTION_HANDLER': 'apps.core.exceptions.api_exception_handler',
 }
@@ -272,3 +281,35 @@ DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'Unbox <onboarding@resend.d
 
 DASHBOARD_URL = os.getenv('DASHBOARD_URL','http://localhost:5173').rstrip('/')
 
+PUBLIC_SITE_API_KEY = os.getenv('PUBLIC_SITE_API_KEY','')
+
+
+from django.urls import reverse_lazy
+
+UNFOLD = {
+    "SITE_TITLE": "Unbox admin",
+    "SITE_HEADER": "Unbox",
+    "SITE_URL": "/",
+    "SHOW_HISTORY": True,
+    "ENVIRONMENT": "apps.core.admin_env.environment_label",
+    "SIDEBAR": {
+        "show_search": True,
+        "show_all_applications": True,
+    },
+}
+
+PUBLIC_SITE_URL = os.environ.get("PUBLIC_SITE_URL", "http://localhost:3000")
+
+UNFOLD = {
+    "SITE_TITLE": "Unbox admin",
+    "SITE_HEADER": "Unbox",
+    "SITE_URL": PUBLIC_SITE_URL,
+    # ... the rest unchanged
+}
+
+
+# REVALIDATION
+PUBLIC_SITE_REVALIDATE_URL = os.getenv('PUBLIC_SITE_REVALIDATE_URL', '')
+PUBLIC_SITE_REVALIDATE_SECRET = os.getenv('PUBLIC_SITE_REVALIDATE_SECRET', '')
+# Wait a moment so a publish's file copy can finish before the site re-renders.
+PUBLIC_SITE_REVALIDATE_DELAY = float(os.getenv('PUBLIC_SITE_REVALIDATE_DELAY', '3'))
