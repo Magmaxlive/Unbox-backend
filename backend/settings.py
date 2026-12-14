@@ -370,8 +370,12 @@ LOGGING = {
     'handlers': {
         'console': {'class': 'logging.StreamHandler', 'formatter': 'plain'},
     },
-    'root': {
+     'root': {
         'handlers': ['console'],
         'level': env('LOG_LEVEL', default='INFO'),
+    },
+    'loggers': {
+        # 4xx responses are normal traffic (Nginx logs them too); keep only 5xx.
+        'django.request': {'level': 'ERROR'},
     },
 }
