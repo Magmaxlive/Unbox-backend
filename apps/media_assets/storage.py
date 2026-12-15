@@ -14,6 +14,7 @@ from botocore.config import Config
 from botocore.exceptions import ClientError
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
+from .aws import aws_credentials
 
 PUBLIC_PREFIX = 'public/'
 ORIGINALS_PREFIX = 'originals/'
@@ -255,8 +256,7 @@ def invalidate_cdn(keys):
 
     boto3.client(
         'cloudfront',
-        aws_access_key_id=settings.AWS_ACCESS_KEY_ID,
-        aws_secret_access_key=settings.AWS_SECRET_ACCESS_KEY,
+        **aws_credentials(),
     ).create_invalidation(
         DistributionId=settings.CLOUDFRONT_DISTRIBUTION_ID,
         InvalidationBatch={

@@ -38,8 +38,11 @@ urlpatterns = [
     # public
     path('api/v1/public/',include('apps.public.urls')),
 
-
-    # drf spectacular
-    path('api/schema/',SpectacularAPIView.as_view(),name='schema'),
-    path('api/docs/',SpectacularSwaggerView.as_view(url_name='schema'),name='swagger-ui')
 ]
+
+# API docs (drf-spectacular): only when API_DOCS_ENABLED (default: local dev only)
+if settings.API_DOCS_ENABLED:
+    urlpatterns += [
+        path('api/schema/',SpectacularAPIView.as_view(),name='schema'),
+        path('api/docs/',SpectacularSwaggerView.as_view(url_name='schema'),name='swagger-ui'),
+    ]

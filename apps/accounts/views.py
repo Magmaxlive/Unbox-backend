@@ -176,6 +176,8 @@ class ResendVerificationView(APIView):
 
 class LoginView(TokenObtainPairView):
     serializer_class = LoginSerializer
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'login'
 
     def post(self, request, *args, **kwargs):
         enforce_csrf(request)
@@ -190,8 +192,7 @@ class LoginView(TokenObtainPairView):
             status=status.HTTP_200_OK,
         )
 
-        secure = not settings.DEBUG
-
+        
         set_auth_cookies(response,access_token,refresh_token)
         return response
 

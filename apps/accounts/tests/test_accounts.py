@@ -17,6 +17,20 @@ from apps.core.tests.helpers import (
 )
 from apps.notifications.models import Notification
 
+from apps.core.tests.helpers import UnboxAPITestCase, throttle_rates
+
+class LoginThrottleTests(UnboxAPITestCase):
+    def test_eleventh_attempt_within_a_minute_is_blocked(self):
+        payload = {'email': 'nobody@example.test', 'password': 'wrong-password'}
+
+        with throttle_rates(login='10/minute'):
+            for _ in range(10):
+                response = self.client.post('/api/v1/auth/login/', payload, format='json')
+                self.assertNotEqual(response.status_code, 429)
+
+            response = self.client.post('/api/v1/auth/login/', payload, format='json')
+            self.assertEqual(response.status_code, 429)
+
 NEW_PASSWORD = 'Another-Long-Passphrase-42'
 
 
