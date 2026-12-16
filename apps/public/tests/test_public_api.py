@@ -123,26 +123,39 @@ class OnlyPublishedContentTests(PublicContentFixture):
 class PublicCategoryTests(PublicContentFixture):
 
     def assert_category_hidden(self, slug):
+        """Inactive categories: not listed anywhere, and the detail page is a 404."""
         self.assertNotIn(slug, slug_list(self.client.get(reverse('public-category-list')).data))
         self.assertNotIn(slug, slug_list(self.client.get(reverse('public-home')).data['categories']))
         self.assertNotIn(slug, slug_list(self.client.get(reverse('public-sitemap')).data['categories']))
         self.assertEqual(self.client.get(reverse('public-category-detail', args=[slug])).status_code, 404)
+
+    def assert_listed_but_not_in_sitemap(self, slug):
+        """Active with nothing published: shown on the site (counts 0), kept out of the sitemap."""
+        self.assertIn(slug, slug_list(self.client.get(reverse('public-category-list')).data))
+        self.assertIn(slug, slug_list(self.client.get(reverse('public-home')).data['categories']))
+        self.assertNotIn(slug, slug_list(self.client.get(reverse('public-sitemap')).data['categories']))
+        response = self.client.get(reverse('public-category-detail', args=[slug]))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual((response.data['video_count'], response.data['blog_count']), (0, 0))
 
     def test_category_with_published_content_is_listed(self):
         response = self.client.get(reverse('public-category-detail', args=[self.category.slug]))
         self.assertEqual(response.status_code, 200)
         self.assertEqual((response.data['video_count'], response.data['blog_count']), (1, 1))
 
-    def test_empty_category_hidden(self):
-        empty = make_category(name='Empty')
-        self.assert_category_hidden(empty.slug)
+    def test_category_with_published_content_is_in_sitemap(self):
+        self.assertIn(self.category.slug, slug_list(self.client.get(reverse('public-sitemap')).data['categories']))
 
-    def test_category_with_only_unpublished_content_hidden(self):
+    def test_empty_category_listed_but_not_in_sitemap(self):
+        empty = make_category(name='Empty')
+        self.assert_listed_but_not_in_sitemap(empty.slug)
+
+    def test_category_with_only_unpublished_content_listed_with_zero_counts(self):
         category = make_category(name='Drafty')
         for status in ('draft', 'pending', 'rejected', 'archived'):
             make_video(self.author, status=status, category=category)
             make_blog(self.author, status=status, category=category)
-        self.assert_category_hidden(category.slug)
+        self.assert_listed_but_not_in_sitemap(category.slug)
 
     def test_inactive_category_hidden_even_with_published_content(self):
         inactive = make_category(name='Retired', is_active=False)
