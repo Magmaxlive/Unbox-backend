@@ -30,16 +30,19 @@ def published_blogs():
         .order_by('-published_at')
     )
 
-def categories_with_content():
+def categories_with_counts():
+    """Every active category, with its published video/blog counts (may be 0)."""
     return(
         Category.objects.filter(is_active=True)
         .annotate(
-            video_count=Count('videos',filter=Q(videos__status='published'),distinct=True),
-            blog_count=Count('blogs',filter=Q(blogs__status='published'),distinct=True),
-        )
-        .filter(Q(video_count__gt=0) | Q(blog_count__gt=0))
-        .order_by('name')
+            video_count=Count('videos', filter=Q(videos__status='published'), distinct=True),
+            blog_count=Count('blogs', filter=Q(blogs__status='published'), distinct=True),
+        ).order_by('name')
     )
+
+def categories_with_content():
+    """Only categories that have something published; used for the sitemap."""
+    return categories_with_counts().filter(Q(video_count__gt=0) | Q(blog_count__gt=0))
 
 class PublicCacheMixin:
     """
@@ -79,7 +82,7 @@ class HomeView(PublicView):
         return Response({
             'latest_videos':PublicVideoListSerializer(published_videos()[:4],many=True, context=context).data,
             'latest_blogs':PublicBlogListSerializer(published_blogs()[:4],many=True,context=context).data,
-            'categories':PublicCategoryWithCountSerializer(categories_with_content(),many=True).data,
+            'categories':PublicCategoryWithCountSerializer(categories_with_counts(),many=True).data,
         })
 
 class VideoListView(PublicListView):
@@ -127,14 +130,14 @@ class CategoryListView(PublicView):
     """GET /api/v1/public/categories/  Active categories with published content."""
 
     def get(self,request):
-        return Response(PublicCategoryWithCountSerializer(categories_with_content(),many=True).data)
+        return Response(PublicCategoryWithCountSerializer(categories_with_counts(),many=True).data)
 
 
 class CategoryDetailView(PublicView):
     """GET /api/v1/public/categories/<slug>/"""
 
     def get(self,request,slug):
-        category = get_object_or_404(categories_with_content(),slug=slug)
+        category = get_object_or_404(categories_with_counts(),slug=slug)
         return Response(PublicCategoryWithCountSerializer(category).data)
 
 
