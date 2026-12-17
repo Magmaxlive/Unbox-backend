@@ -8,6 +8,7 @@ from rest_framework.views import APIView
 
 from apps.blogs.models import Blog
 from apps.videos.models import Video
+from apps.videos.featured import home_videos
 from apps.categories.models import Category
 from apps.core.pagination import StandardResultsPagination
 
@@ -81,6 +82,8 @@ class HomeView(PublicView):
         context = {'request':request}
         return Response({
             'latest_videos':PublicVideoListSerializer(published_videos()[:4],many=True, context=context).data,
+            # the home page's videos: featured first (in order), then the latest; always up to 4
+            'featured_videos':PublicVideoListSerializer(home_videos(published_videos()),many=True, context=context).data,
             'latest_blogs':PublicBlogListSerializer(published_blogs()[:4],many=True,context=context).data,
             'categories':PublicCategoryWithCountSerializer(categories_with_counts(),many=True).data,
         })

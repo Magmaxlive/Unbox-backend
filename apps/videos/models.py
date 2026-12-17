@@ -59,6 +59,15 @@ class Video(EditorialContent):
         validators=[MaxValueValidator(60)],
     )
 
+    # the home page shows featured videos first (admins choose them; see
+    # apps.videos.featured). Only published videos can be featured, and a
+    # passed featured_until counts as not featured.
+    is_featured = models.BooleanField(default=False)
+    featured_order = models.PositiveIntegerField(default=0)
+    featured_until = models.DateTimeField(null=True, blank=True)
+
+    FEATURED_FIELDS = ('is_featured', 'featured_order', 'featured_until')
+
     class Meta:
         db_table = 'videos'
         ordering = ['-created_at']
@@ -66,25 +75,39 @@ class Video(EditorialContent):
     def __str__(self):
         return self.title
 
+    def save(self, *args, **kwargs):
+        # unpublishing or archiving takes it off the featured list, whatever
+        # path changed the status (a transition, a bulk action, the admin site)
+        if self.status != self.Status.PUBLISHED and (self.is_featured or self.featured_until):
+            self.is_featured = False
+            self.featured_order = 0
+            self.featured_until = None
+            update_fields = kwargs.get('update_fields')
+            if update_fields is not None:
+                kwargs['update_fields'] = {*update_fields, *self.FEATURED_FIELDS}
+        super().save(*args, **kwargs)
 
-    def get_submission_errors(self):
+
+    def get_submission_errors(self, action='submitting'):
+        """What's missing before this video can be submitted (or published:
+        action='publishing', so an admin's message reads right)."""
         from apps.media_assets.models import Media_asset
         errors = {}
 
         if not self.category_id:
-            errors['category'] = 'Choose a category before submitting.'
+            errors['category'] = f'Choose a category before {action}.'
 
         if not self.thumbnail_id:
-            errors['thumbnail'] = 'Add a thumbnail before submitting.'
+            errors['thumbnail'] = f'Add a thumbnail before {action}.'
 
         if not (self.description or '').strip():
-            errors['description'] = 'Add a description before submitting.'
+            errors['description'] = f'Add a description before {action}.'
 
         if self.source_type == self.SourceType.UPLOAD:
             asset = self.media_asset
 
             if asset is None:
-                errors['media_asset'] = 'Upload a video before submitting.'
+                errors['media_asset'] = f'Upload a video before {action}.'
             elif asset.status == Media_asset.Status.FAILED:
                 errors['media_asset'] = 'The video upload failed. Please upload it again.'
             elif asset.status != Media_asset.Status.READY:
@@ -105,7 +128,7 @@ class Video(EditorialContent):
 
         elif self.source_type == self.SourceType.EMBED:
             if not (self.provider and self.external_id):
-                errors['source_url'] = 'Add a valid video link before submitting.'
+                errors['source_url'] = f'Add a valid video link before {action}.'
 
         return errors
 

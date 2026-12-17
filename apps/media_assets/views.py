@@ -5,7 +5,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError
 from django.conf import settings
-from .services import refresh_video_processing
+from .services import delete_image, image_usage, open_revisions_using, refresh_video_processing
 
 
 from rest_framework.views import APIView
@@ -80,11 +80,16 @@ class MediaAssetsListView(generics.ListAPIView):
         return visible_media(self.request.user)
 
 
-class MediaAssetDetailView(generics.RetrieveUpdateAPIView):
+class MediaAssetDetailView(generics.RetrieveUpdateDestroyAPIView):
+    """
+    GET / PATCH (alt text) / DELETE. Contributors reach only their own assets
+    (visible_media), so they can delete their own images whatever uses them;
+    admins can delete any image. Video files are refused: they're replaced.
+    """
     serializer_class = MediaAssetSerializer
     permission_classes = [IsAuthenticated]
     lookup_field = 'id'
-    http_method_names = ['get','patch','head','options']
+    http_method_names = ['get','patch','delete','head','options']
 
     def get_queryset(self):
         return visible_media(self.request.user)
@@ -94,6 +99,62 @@ class MediaAssetDetailView(generics.RetrieveUpdateAPIView):
         if self.request.method == 'GET':
             refresh_video_processing(asset)
         return asset
+
+    def perform_destroy(self, instance):
+        delete_image(instance, self.request.user)
+
+
+class MediaAssetUsageView(APIView):
+    """
+    GET /api/v1/media/<id>/usage/  Where an image is used, for the delete
+    confirmation. Items the user can't open (someone else's draft) are
+    counted but not named.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, id):
+        asset = get_object_or_404(visible_media(request.user), pk=id)
+        uses = image_usage(asset)
+
+        # one query per kind: which of these items may this user open?
+        visible = set()
+        for model in {type(item) for item, _ in uses}:
+            ids = [item.pk for item, _ in uses if type(item) is model]
+            visible.update(model.objects.visible_to(request.user).filter(pk__in=ids).values_list('pk', flat=True))
+
+        items = [
+            {
+                'kind': item._meta.verbose_name,   # 'blog' | 'video'
+                'id': str(item.pk),
+                'title': item.title,
+                'status': item.status,
+                'field': field,                    # 'cover_image' | 'thumbnail'
+            }
+            for item, field in uses if item.pk in visible
+        ]
+
+        # proposed changes waiting to use it: they fall back to the live image
+        from apps.revisions.services import can_view
+        revisions = list(open_revisions_using(asset))
+        items += [
+            {
+                'kind': f'{revision.kind}_revision',   # 'blog_revision' | 'video_revision'
+                'id': str(revision.pk),
+                'title': revision.item.title,
+                'status': revision.status,
+                'field': 'cover_image' if revision.kind == 'blog' else 'thumbnail',
+            }
+            for revision in revisions if can_view(request.user, revision)
+        ]
+
+        total = len(uses) + len(revisions)
+        return Response({
+            'total': total,
+            'published': sum(1 for item, _ in uses if item.status == 'published'),
+            'items': items,
+            'hidden_count': total - len(items),
+        })
 
 
 def _get_own_video_upload(request,id):
@@ -125,6 +186,7 @@ class VideoUploadStartView(APIView):
             data['file_name'],
             data['file_size'],
             data['mime_type'],
+            revision=data.get('revision'),
         )
 
         return Response(

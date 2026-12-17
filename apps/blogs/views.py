@@ -10,6 +10,7 @@ from .filters import Blogfilter
 from apps.moderation.permissions import EditorialContentPermission
 from apps.moderation.views import EditorialTransitionView,EditorialActivityListView,EditorialBulkCategoryView,EditorialBulkTransitionView,EditorialBulkDeleteView
 from apps.moderation.mixins import EditorialActivityMixin
+from apps.revisions.models import Revision
 
 
 # Create your views here.
@@ -24,7 +25,10 @@ class Blog_list_create_View(EditorialActivityMixin,generics.ListCreateAPIView):
 
     def get_queryset(self):
         user = self.request.user
-        queryset = Blog.objects.visible_to(user).select_related('contributor','category','cover_image').order_by('-created_at')
+        queryset = (
+            Blog.objects.visible_to(user).select_related('contributor','category','cover_image')
+            .prefetch_related(Revision.open_prefetch()).order_by('-created_at')
+        )
 
         if user.role == 'admin':
             return queryset
@@ -44,7 +48,7 @@ class BlogDetailView(EditorialActivityMixin,generics.RetrieveUpdateDestroyAPIVie
             "contributor",
             "category",
             "cover_image",
-        )
+        ).prefetch_related(Revision.open_prefetch())
 
         if user.role == 'admin':
             return queryset

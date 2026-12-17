@@ -12,7 +12,7 @@ from django.conf import settings
 Kind = Notification.Kind
 
 # these also send an email (if the person has notification emails on)
-EMAIL_KINDS = {Kind.PUBLISHED, Kind.REJECTED, Kind.DELETED, Kind.VIDEO_FAILED}
+EMAIL_KINDS = {Kind.PUBLISHED, Kind.CHANGES_REQUESTED, Kind.REJECTED, Kind.DELETED, Kind.VIDEO_FAILED, Kind.COMMENT}
 
 TITLE_MAX=300
 
@@ -62,7 +62,9 @@ def notify(recipient, kind, title, message='', link='', actor=None, email=True):
 
 TRANSITION_NOTICES = {
     'publish': (Kind.PUBLISHED, 'Your {kind} "{title}" was published', ''),
-    'reject': (Kind.REJECTED, 'Your {kind} "{title}" needs changes', None),   # message = the reason
+    # message = the reason
+    'request_changes': (Kind.CHANGES_REQUESTED, 'Your {kind} "{title}" needs changes', None),
+    'reject': (Kind.REJECTED, 'Your {kind} "{title}" wasn\'t accepted', None),
 }
 
 def notify_admins(kind, title, message='', link='', actor=None):
@@ -150,3 +152,118 @@ def notify_video_failed(video, reason, recipient=None, replacement=False):
         link=f'/videos/{video.pk}/edit',
     )
 
+
+
+def notify_image_removed(content, actor):
+    """
+    The image on this item was deleted from the media library (in-app only).
+    Links to the edit form when the author can add a new image there now,
+    otherwise to the item itself.
+    """
+    from apps.moderation.rules import get_edit_denial   # local: avoid import cycles
+
+    author = content.contributor
+    can_edit = get_edit_denial(author, content) is None
+    notify(
+        recipient=author,
+        kind=Kind.IMAGE_REMOVED,
+        title=f'The image for "{_short(content.title)}" was deleted',
+        message='Add a new one.',
+        link=f'/{content._meta.verbose_name_plural}/{content.pk}/edit' if can_edit else _content_link(content),
+        actor=actor,
+        email=False,
+    )
+
+
+# ── revisions: proposed changes to published or archived content ──
+
+def notify_revision_submitted(revision, actor):
+    item = revision.item
+    notify_admins(
+        kind=Kind.SUBMITTED,
+        title=f'Changes to review: "{_short(item.title)}"',
+        message=f'Submitted by {revision.author.name}.',
+        link=f'/admin/review?view=revision:{revision.pk}',
+        actor=actor,
+    )
+
+
+def notify_revision_reviewed(revision, actor, outcome):
+    """
+    Tell the author (in-app, plus email if they have it on).
+    outcome: 'approved' | 'changes_requested' (edit and resubmit) | 'rejected' (closed).
+    """
+    item = revision.item
+    name = _short(item.title)
+    plural = item._meta.verbose_name_plural
+    edit_link = f'/{plural}/{item.pk}/edit'
+
+    if outcome == 'approved':
+        done = 'were published' if item.status == item.Status.PUBLISHED else 'were approved'
+        kind, title, message, link = Kind.PUBLISHED, f'Your changes to "{name}" {done}', '', edit_link
+    elif outcome == 'changes_requested':
+        kind, title, message, link = (
+            Kind.CHANGES_REQUESTED, f'Your changes to "{name}" need changes', revision.rejection_reason, edit_link,
+        )
+    else:
+        # closed: the live item is unchanged, so show it rather than the edit form
+        kind, title, message, link = (
+            Kind.REJECTED, f'Your changes to "{name}" weren\'t accepted', revision.rejection_reason, _content_link(item),
+        )
+
+    notify(recipient=revision.author, kind=kind, title=title, message=message, link=link, actor=actor)
+
+
+# ── review comments ──
+
+def notify_comment(comment, target):
+    """
+    An admin's comment (not an internal note) tells the author: in-app, plus
+    email if they have it on. The author's reply tells the admins who have
+    commented there (in-app only, to keep their inbox quiet).
+    """
+    from apps.accounts.models import User   # local: avoid import cycles
+    from apps.revisions.models import Revision
+
+    if comment.internal:
+        return
+
+    is_revision = isinstance(target, Revision)
+    item = target.item if is_revision else target
+    noun = _content_kind(item)
+    name = _short(item.title)
+    plural = item._meta.verbose_name_plural
+    author_id = target.author_id if is_revision else target.contributor_id
+    writer = comment.author
+    excerpt = _short(comment.body, 200)
+
+    if writer.pk != author_id:
+        # an admin wrote to the author
+        notify(
+            recipient=User.objects.get(pk=author_id),
+            kind=Kind.COMMENT,
+            title=f'New comment on your {"changes to " if is_revision else ""}{noun} "{name}"',
+            message=f'{writer.name}: {excerpt}',
+            link=f'/{plural}/{item.pk}/edit' if is_revision else _content_link(item),
+            actor=writer,
+        )
+        return
+
+    # the author replied: the admins in the conversation
+    field = 'revision' if is_revision else item._meta.model_name
+    admins = User.objects.filter(
+        role=User.Role.ADMIN,
+        is_active=True,
+        approval_status=User.ApprovalStatus.APPROVED,
+        review_comments__in=type(comment).objects.filter(**{field: target}),
+    ).exclude(pk=writer.pk).distinct()
+    for admin in admins:
+        notify(
+            recipient=admin,
+            kind=Kind.COMMENT,
+            title=f'{writer.name} replied on "{name}"',
+            message=excerpt,
+            link=f'/admin/review?view=revision:{target.pk}' if is_revision else _content_link(item),
+            actor=writer,
+            email=False,
+        )

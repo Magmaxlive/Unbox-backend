@@ -3,7 +3,7 @@ from rest_framework import permissions
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-STATUSES = ('draft', 'pending', 'published', 'rejected', 'archived')
+STATUSES = ('draft', 'pending', 'published', 'changes_requested', 'rejected', 'archived')
 ATTENTION_LIMIT = 6
 REVIEW_LIMIT = 5
 
@@ -67,7 +67,7 @@ class DashboardSummaryView(APIView):
                 'kind': kind,
                 'id': str(obj.pk),
                 'title': obj.title,
-                'issue': issue,          # rejected | upload_failed | draft
+                'issue': issue,          # changes_requested | upload_failed | draft
                 'reason': reason,
                 'updated_at': obj.updated_at,
             }
@@ -75,14 +75,15 @@ class DashboardSummaryView(APIView):
         mine_blogs = Blog.objects.filter(contributor=user)
         mine_videos = Video.objects.filter(contributor=user)
 
-        rejected = [
-            *[item('blog', b, 'rejected', b.rejection_reason) for b in mine_blogs.filter(status='rejected')],
-            *[item('video', v, 'rejected', v.rejection_reason) for v in mine_videos.filter(status='rejected')],
+        # sent back to fix (a final rejection needs nothing from them, so it isn't here)
+        sent_back = [
+            *[item('blog', b, 'changes_requested', b.rejection_reason) for b in mine_blogs.filter(status='changes_requested')],
+            *[item('video', v, 'changes_requested', v.rejection_reason) for v in mine_videos.filter(status='changes_requested')],
         ]
         failed = [
             item('video', v, 'upload_failed', v.media_asset.failure_reason)
             for v in mine_videos.filter(
-                status__in=['draft', 'rejected'],
+                status__in=['draft', 'changes_requested'],
                 media_asset__status=Media_asset.Status.FAILED,
             ).select_related('media_asset')
         ]
@@ -95,7 +96,7 @@ class DashboardSummaryView(APIView):
 
         by_newest = lambda entry: entry['updated_at']
         ordered = (
-            sorted(rejected, key=by_newest, reverse=True)
+            sorted(sent_back, key=by_newest, reverse=True)
             + sorted(failed, key=by_newest, reverse=True)
             + sorted(drafts, key=by_newest, reverse=True)
         )
@@ -103,23 +104,30 @@ class DashboardSummaryView(APIView):
 
     # ── admins: the review queue at a glance ──
     def review(self, Blog, Video):
+        from apps.revisions.models import Revision
+
+        def entry(kind, obj, contributor, title=None):
+            return {
+                'kind': kind,              # blog | video | blog_revision | video_revision
+                'id': str(obj.pk),
+                'title': title or obj.title,
+                'contributor_name': contributor.name,
+                'submitted_at': obj.submitted_at or obj.created_at,
+            }
+
         pending = [
-            *[('blog', b) for b in Blog.objects.filter(status='pending').select_related('contributor')],
-            *[('video', v) for v in Video.objects.filter(status='pending').select_related('contributor')],
+            *[entry('blog', b, b.contributor) for b in Blog.objects.filter(status='pending').select_related('contributor')],
+            *[entry('video', v, v.contributor) for v in Video.objects.filter(status='pending').select_related('contributor')],
+            *[
+                entry(f'{r.kind}_revision', r, r.author, r.item.title)
+                for r in Revision.objects.filter(status=Revision.Status.PENDING).select_related('author', 'blog', 'video')
+            ],
         ]
-        pending.sort(key=lambda pair: pair[1].submitted_at or pair[1].created_at)
+        pending.sort(key=lambda entry: entry['submitted_at'])
 
         return {
             'count': len(pending),
-            'oldest': (pending[0][1].submitted_at or pending[0][1].created_at) if pending else None,
-            'items': [
-                {
-                    'kind': kind,
-                    'id': str(obj.pk),
-                    'title': obj.title,
-                    'contributor_name': obj.contributor.name,
-                    'submitted_at': obj.submitted_at or obj.created_at,
-                }
-                for kind, obj in pending[:REVIEW_LIMIT]
-            ],
+            'revision_count': sum(1 for entry in pending if entry['kind'].endswith('_revision')),
+            'oldest': pending[0]['submitted_at'] if pending else None,
+            'items': pending[:REVIEW_LIMIT],
         }

@@ -105,6 +105,9 @@ class MediaImageSummarySerializer(serializers.ModelSerializer):
 
 class VideoUploadStartSerializer(serializers.Serializer):
     video = serializers.UUIDField()
+    # a new file for the author's proposed changes (a revision): processed as
+    # usual, but it never replaces the live file before an admin approves
+    revision = serializers.UUIDField(required=False)
     file_name = serializers.CharField(max_length=255)
     file_size = serializers.IntegerField(min_value=1)
     mime_type = serializers.CharField(max_length=100)
@@ -124,7 +127,6 @@ class VideoUploadStartSerializer(serializers.Serializer):
 
     def validate_video(self, value):
         # imported here: media_assets shouldn't import videos at load time
-        from apps.moderation.rules import get_edit_denial
         from apps.videos.models import Video
 
         user = self.context['request'].user
@@ -136,14 +138,31 @@ class VideoUploadStartSerializer(serializers.Serializer):
         if video.source_type != Video.SourceType.UPLOAD:
             raise serializers.ValidationError('This video uses a link, not an uploaded file.')
 
-        # get_edit_denial already limits published and archived videos to admins;
-        # their new file waits in pending_media_asset until it's ready, so the
-        # current video stays live meanwhile
-        denial = get_edit_denial(user, video)
-        if denial:
-            raise serializers.ValidationError(denial)
-
         return video
+
+    def validate(self, attrs):
+        from apps.moderation.rules import get_edit_denial
+        from apps.revisions.models import Revision
+
+        user = self.context['request'].user
+        video = attrs['video']
+
+        if 'revision' not in attrs:
+            # get_edit_denial already limits published and archived videos to admins;
+            # their new file waits in pending_media_asset until it's ready, so the
+            # current video stays live meanwhile
+            denial = get_edit_denial(user, video)
+            if denial:
+                raise serializers.ValidationError({'video': denial})
+            return attrs
+
+        revision = Revision.objects.filter(
+            pk=attrs['revision'], video=video, author=user, status__in=Revision.OPEN_STATUSES,
+        ).first()
+        if revision is None:
+            raise serializers.ValidationError({'revision': 'These changes are no longer open. Reload the page.'})
+        attrs['revision'] = revision
+        return attrs
 
 
 class VideoPartsSerializer(serializers.Serializer):

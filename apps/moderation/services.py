@@ -19,9 +19,17 @@ TRANSITIONS = {
     'submit': (Status.PENDING, Action.SUBMITTED),
     'withdraw': (Status.DRAFT, Action.WITHDRAWN),
     'publish': (Status.PUBLISHED, Action.PUBLISHED),
-    'reject': (Status.REJECTED, Action.REJECTED),
+    'request_changes': (Status.CHANGES_REQUESTED, Action.CHANGES_REQUESTED),   # back to the author
+    'reject': (Status.REJECTED, Action.REJECTED),                              # final
     'archive': (Status.ARCHIVED, Action.ARCHIVED),
     'restore': (Status.PUBLISHED, Action.RESTORED),
+}
+
+
+# both tell the author why
+REASON_REQUIRED = {
+    'request_changes': 'Tell the author what needs to change.',
+    'reject': 'A reason is required when rejecting content.',
 }
 
 
@@ -46,12 +54,15 @@ def perform_transition(content, user, transition, reason=''):
             raise PermissionDenied(denial)
 
         if transition in ('submit', 'publish'):
-            errors = locked.get_submission_errors()
+            # an admin publishing an incomplete item (e.g. its image was deleted
+            # while it waited for review) gets "... before publishing."
+            action = 'publishing' if transition == 'publish' else 'submitting'
+            errors = locked.get_submission_errors(action)
             if errors:
                 raise ValidationError(errors)
 
-        if transition == 'reject' and not reason:
-            raise ValidationError({'reason': 'A reason is required when rejecting content.'})
+        if transition in REASON_REQUIRED and not reason:
+            raise ValidationError({'reason': REASON_REQUIRED[transition]})
 
         from_status = locked.status
         now = timezone.now()
@@ -60,11 +71,13 @@ def perform_transition(content, user, transition, reason=''):
         if transition == 'submit':
             locked.submitted_at = now
             locked.rejection_reason = ''  # previous reason is kept in the activity log
-            update_fields += ['submitted_at', 'rejection_reason']
+            locked.edited_after_submission_at = None   # a fresh submission
+            update_fields += ['submitted_at', 'rejection_reason', 'edited_after_submission_at']
 
         elif transition == 'withdraw':
             locked.submitted_at = None
-            update_fields += ['submitted_at']
+            locked.edited_after_submission_at = None
+            update_fields += ['submitted_at', 'edited_after_submission_at']
 
         elif transition == 'publish':
             locked.reviewed_by = user
@@ -76,7 +89,7 @@ def perform_transition(content, user, transition, reason=''):
                 locked.published_at = now
                 update_fields.append('published_at')
 
-        elif transition == 'reject':
+        elif transition in REASON_REQUIRED:
             locked.reviewed_by = user
             locked.reviewed_at = now
             locked.rejection_reason = reason
@@ -99,7 +112,7 @@ def perform_transition(content, user, transition, reason=''):
             activity_action,
             from_status=from_status,
             to_status=target_status,
-            note=reason if transition == 'reject' else '',
+            note=reason if transition in REASON_REQUIRED else '',
         )
 
         from apps.notifications.services import notify_transition

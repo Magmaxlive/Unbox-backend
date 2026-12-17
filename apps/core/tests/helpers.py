@@ -31,7 +31,7 @@ from apps.categories.models import Category
 from apps.media_assets.models import Media_asset
 from apps.videos.models import Video
 
-STATUSES = ('draft', 'pending', 'published', 'rejected', 'archived')
+STATUSES = ('draft', 'pending', 'published', 'changes_requested', 'rejected', 'archived')
 PASSWORD = 'Correct-Horse-Battery-9'
 CDN = 'https://cdn.unbox.test'
 

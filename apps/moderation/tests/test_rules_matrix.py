@@ -11,23 +11,25 @@ from apps.blogs.models import Blog
 from apps.core.tests.helpers import STATUSES, UnboxAPITestCase, UnboxTestCase, make_admin, make_blog, make_user, make_video
 from apps.moderation.rules import get_delete_denial, get_edit_denial, get_transition_denial, get_view_denial
 
-D, P, PUB, R, A = STATUSES
+D, P, PUB, C, R, A = STATUSES   # C: changes requested (back with the author); R: rejected (final)
 ALL = set(STATUSES)
 
 ROLES = ('author_contributor', 'other_contributor', 'author_admin', 'other_admin')
-TRANSITIONS = ('submit', 'withdraw', 'publish', 'reject', 'archive', 'restore')
+TRANSITIONS = ('submit', 'withdraw', 'publish', 'request_changes', 'reject', 'archive', 'restore')
 ACTIONS = TRANSITIONS + ('edit', 'delete')
 
 # role -> statuses in which the action is allowed (missing role: never)
 ALLOWED = {
-    'submit': {'author_contributor': {D, R}, 'author_admin': {D, R}},
+    'submit': {'author_contributor': {D, C}, 'author_admin': {D, C}},   # a rejection is final
     'withdraw': {'author_contributor': {P}, 'author_admin': {P}},
     'publish': {'author_admin': {D, P}, 'other_admin': {P}},   # admins may publish their own drafts directly
+    'request_changes': {'author_admin': {P}, 'other_admin': {P}},
     'reject': {'author_admin': {P}, 'other_admin': {P}},
     'archive': {'author_admin': {PUB}, 'other_admin': {PUB}},
     'restore': {'author_admin': {A}, 'other_admin': {A}},
-    'edit': {'author_contributor': {D, R}, 'author_admin': ALL, 'other_admin': {P, PUB, A}},
-    'delete': {'author_contributor': {D, R}, 'author_admin': {D, R, A}, 'other_admin': {R, A}},
+    'edit': {'author_contributor': {D, P, C}, 'author_admin': ALL, 'other_admin': {P, PUB, A}},
+    # the author can still delete a rejected item; admins can too
+    'delete': {'author_contributor': {D, C, R}, 'author_admin': {D, C, R, A}, 'other_admin': {C, R, A}},
 }
 
 # role -> statuses in which the item is visible at all
@@ -39,7 +41,7 @@ VISIBLE = {
 }
 
 TARGET_STATUS = {
-    'submit': P, 'withdraw': D, 'publish': PUB, 'reject': R, 'archive': A, 'restore': PUB,
+    'submit': P, 'withdraw': D, 'publish': PUB, 'request_changes': C, 'reject': R, 'archive': A, 'restore': PUB,
 }
 
 
@@ -106,7 +108,8 @@ class ApiMatrixTests(UnboxAPITestCase):
             return self.client.patch(reverse('blogs', args=[blog.pk]), {'title': 'Changed title'}, format='json')
         if action == 'delete':
             return self.client.delete(reverse('blogs', args=[blog.pk]))
-        return self.client.post(reverse(f'blog-{action}', args=[blog.pk]), {'reason': 'Needs work.'}, format='json')
+        name = f'blog-{action.replace("_", "-")}'
+        return self.client.post(reverse(name, args=[blog.pk]), {'reason': 'Needs work.'}, format='json')
 
     def expected_code(self, action, role, status):
         if status not in VISIBLE[role]:

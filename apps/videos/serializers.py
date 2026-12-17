@@ -15,6 +15,7 @@ class VideoSerializer(LockedRequiredFieldsMixin,serializers.ModelSerializer):
     thumbnail_detail = MediaImageSummarySerializer(source = 'thumbnail',read_only=True)
     media = serializers.SerializerMethodField()
     pending_media = serializers.SerializerMethodField()
+    open_revision = serializers.SerializerMethodField()
 
     description = serializers.CharField(max_length=5000,allow_blank=True,required=False)
     source_url = serializers.CharField(max_length=1000,allow_blank=True,required=False)
@@ -44,6 +45,7 @@ class VideoSerializer(LockedRequiredFieldsMixin,serializers.ModelSerializer):
             'media_asset',
             'media',
             'pending_media',
+            'open_revision',
             'thumbnail',
             'thumbnail_detail',
             'duration',
@@ -53,6 +55,9 @@ class VideoSerializer(LockedRequiredFieldsMixin,serializers.ModelSerializer):
             'reviewed_at',
             'rejection_reason',
             'published_at',
+            'edited_after_submission_at',
+            'is_featured',
+            'featured_until',
             'created_at',
             'updated_at',
             'player_url'
@@ -73,6 +78,7 @@ class VideoSerializer(LockedRequiredFieldsMixin,serializers.ModelSerializer):
             'media_asset',   # V3: attached by the upload flow
             'media',
             'pending_media', # a replacement file on its way
+            'open_revision', # the author's proposed changes (published/archived)
             'duration',      # V4: copied from processing
             'status',
             'submitted_at',
@@ -80,6 +86,9 @@ class VideoSerializer(LockedRequiredFieldsMixin,serializers.ModelSerializer):
             'reviewed_at',
             'rejection_reason',
             'published_at',
+            'edited_after_submission_at',   # set when the author edits it in review
+            'is_featured',      # admins, through /videos/featured/
+            'featured_until',
             'created_at',
             'updated_at',
         ]
@@ -143,6 +152,11 @@ class VideoSerializer(LockedRequiredFieldsMixin,serializers.ModelSerializer):
             'file_name': asset.file_name,
         }
 
+    def get_open_revision(self, obj):
+        from apps.revisions.serializers import open_revision_summary
+        request = self.context.get('request')
+        return open_revision_summary(obj, getattr(request, 'user', None))
+
     def get_player_url(self,obj):
         if obj.source_type != Video.SourceType.EMBED:
             return ''
@@ -169,7 +183,7 @@ class VideoSerializer(LockedRequiredFieldsMixin,serializers.ModelSerializer):
             url = (attrs['source_url'] or '').strip()
 
             if not url:
-                # removing the link from a draft or rejected video
+                # removing the link from a draft (or one sent back for changes)
                 attrs['source_url'] = ''
                 attrs['provider'] = ''
                 attrs['external_id'] = ''

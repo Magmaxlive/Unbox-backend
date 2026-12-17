@@ -1,7 +1,7 @@
 """
 The admins' daily email: what's waiting for them. One email per admin,
 only when something is waiting for THAT admin:
-  - every admin: content pending review
+  - every admin: content pending review, and proposed changes to published content
   - super admins also: new contributor applications
 Respects each admin's "email notifications" setting.
 Schedule once a day (about 9:00 am New Zealand time).
@@ -36,27 +36,30 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         from apps.blogs.models import Blog
+        from apps.revisions.models import Revision
         from apps.videos.models import Video
 
         now = timezone.now()
 
         # ── content waiting for review (oldest first) ──
+        def entry(title, kind, author, obj):
+            return {'title': title, 'kind': kind, 'author': author.name, 'since': obj.submitted_at or obj.created_at}
+
         pending = sorted(
             [
-                *[('blog', item) for item in Blog.objects.filter(status='pending').select_related('contributor')],
-                *[('video', item) for item in Video.objects.filter(status='pending').select_related('contributor')],
+                *[entry(i.title, 'blog', i.contributor, i) for i in Blog.objects.filter(status='pending').select_related('contributor')],
+                *[entry(i.title, 'video', i.contributor, i) for i in Video.objects.filter(status='pending').select_related('contributor')],
+                *[
+                    entry(r.item.title, f'changes to a {r.kind}', r.author, r)
+                    for r in Revision.objects.filter(status=Revision.Status.PENDING).select_related('author', 'blog', 'video')
+                ],
             ],
-            key=lambda pair: pair[1].submitted_at or pair[1].created_at,
+            key=lambda entry: entry['since'],
         )
         review_count = len(pending)
         review_items = [
-            {
-                'title': item.title,
-                'kind': kind,
-                'author': item.contributor.name,
-                'waiting': waiting(item.submitted_at or item.created_at, now),
-            }
-            for kind, item in pending[:LIST_LIMIT]
+            {**{k: v for k, v in item.items() if k != 'since'}, 'waiting': waiting(item['since'], now)}
+            for item in pending[:LIST_LIMIT]
         ]
         review_oldest = review_items[0]['waiting'] if review_items else ''
 

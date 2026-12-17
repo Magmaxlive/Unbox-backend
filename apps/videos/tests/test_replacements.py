@@ -324,3 +324,66 @@ class SubmissionWhileReplacingTests(ReplacementTestCase):
         Media_asset.objects.filter(pk=new.pk).update(status=Status.FAILED)
         self.login(self.author)
         self.assertEqual(self.client.post(reverse('video-submit', args=[video.pk])).status_code, 200)
+
+
+class DiscardFailedReplacementTests(ReplacementTestCase):
+
+    def discard(self, video, user):
+        self.login(user)
+        return self.client.post(reverse('video-discard-pending-media', args=[video.pk]))
+
+    def failed_replacement(self, status='published', uploader=None):
+        video, old, new = self.video_with_replacement(status, uploader=uploader)
+        Media_asset.objects.filter(pk=new.pk).update(status=Status.FAILED, failure_reason='Too long.')
+        return video, old, new
+
+    def test_admin_discards_a_failed_replacement(self):
+        aws = self.aws()
+        video, old, new = self.failed_replacement('published')
+
+        response = self.discard(video, self.admin)
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertIsNone(response.data['pending_media'])
+        self.assertEqual(response.data['media']['id'], str(old.pk))
+        video.refresh_from_db()
+        self.assertEqual((video.media_asset, video.pending_media_asset), (old, None))
+        self.assertTrue(Media_asset.objects.filter(pk=new.pk).exists())   # cleanup_media removes it later
+        aws.delete_objects.assert_not_called()
+
+    def test_author_discards_on_their_own_draft(self):
+        self.aws()
+        video, _, _ = self.failed_replacement('draft', uploader=self.author)
+        self.assertEqual(self.discard(video, self.author).status_code, 200)
+
+    def test_only_a_failed_file_can_be_discarded(self):
+        self.aws()
+        for status in (Status.UPLOADING, Status.PROCESSING, Status.READY):
+            with self.subTest(status=status):
+                video, _, new = self.video_with_replacement('published')
+                Media_asset.objects.filter(pk=new.pk).update(status=status)
+                response = self.discard(video, self.admin)
+                self.assertEqual(response.status_code, 400)
+                video.refresh_from_db()
+                self.assertEqual(video.pending_media_asset, new)
+
+        plain = make_video(self.author, status='published', source_type='upload')
+        self.assertEqual(self.discard(plain, self.admin).status_code, 400)
+
+    def test_contributor_cannot_discard_on_a_published_video(self):
+        self.aws()
+        video, _, new = self.failed_replacement('published', uploader=self.admin)
+        self.assertEqual(self.discard(video, self.author).status_code, 403)
+        video.refresh_from_db()
+        self.assertEqual(video.pending_media_asset, new)
+
+    def test_the_uploader_can_discard_their_own_failed_file(self):
+        # a contributor's replacement failed after they submitted the draft
+        self.aws()
+        video, _, _ = self.failed_replacement('pending', uploader=self.author)
+        self.assertEqual(self.discard(video, self.author).status_code, 200)
+
+    def test_someone_elses_video_is_not_found(self):
+        self.aws()
+        video, _, _ = self.failed_replacement('draft')
+        self.assertEqual(self.discard(video, make_user()).status_code, 404)

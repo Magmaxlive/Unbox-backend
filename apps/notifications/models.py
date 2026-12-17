@@ -5,12 +5,15 @@ from django.conf import settings
 class Notification(models.Model):
     class Kind(models.TextChoices):
         PUBLISHED = 'published', 'Published'
+        CHANGES_REQUESTED = 'changes_requested', 'Changes requested'
         REJECTED = 'rejected', 'Rejected'
         EDITED = 'edited', 'Edited by an admin'
         DELETED = 'deleted', 'Deleted by an admin'
         VIDEO_FAILED = 'video_failed', 'Video processing failed'
         SUBMITTED = 'submitted', 'Submitted for review'
         NEW_APPLICATION = 'new_application', 'New contributor application'
+        IMAGE_REMOVED = 'image_removed', 'Image deleted'
+        COMMENT = 'comment', 'New comment'
 
     id = models.UUIDField(primary_key=True,default=uuid.uuid4,editable=False)
     recipient = models.ForeignKey(

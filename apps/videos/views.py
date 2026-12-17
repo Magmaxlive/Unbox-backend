@@ -1,4 +1,10 @@
-from django.shortcuts import render
+from django.db import transaction
+from django.shortcuts import get_object_or_404
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from apps.media_assets.models import Media_asset
+from apps.moderation.rules import get_edit_denial
 from rest_framework import generics,filters
 from apps.core.pagination import StandardResultsPagination
 from rest_framework.permissions import IsAuthenticated
@@ -10,6 +16,7 @@ from .filters import VideoFilter
 from .serializers import VideoSerializer
 from .models import Video 
 from apps.media_assets.services import refresh_video_processing
+from apps.revisions.models import Revision
 
 
 RELATED = ('contributor','category','thumbnail','media_asset','pending_media_asset')
@@ -42,7 +49,10 @@ class VideoListCreateView(EditorialActivityMixin,generics.ListCreateAPIView):
     ordering_fields = ['created_at', 'updated_at', 'published_at']
 
     def get_queryset(self):
-        query = Video.objects.visible_to(self.request.user).select_related(*RELATED).order_by('-created_at')
+        query = (
+            Video.objects.visible_to(self.request.user).select_related(*RELATED)
+            .prefetch_related(Revision.open_prefetch()).order_by('-created_at')
+        )
         return query
 
     def paginate_queryset(self, queryset):
@@ -57,7 +67,7 @@ class VideoDetailView(EditorialActivityMixin,generics.RetrieveUpdateDestroyAPIVi
     permission_classes = [IsAuthenticated,EditorialContentPermission]
 
     def get_queryset(self):
-        return Video.objects.visible_to(self.request.user).select_related(*RELATED)
+        return Video.objects.visible_to(self.request.user).select_related(*RELATED).prefetch_related(Revision.open_prefetch())
 
     def get_object(self):
         video = super().get_object()
@@ -80,3 +90,35 @@ class VideoBulkCategoryView(EditorialBulkCategoryView):
 
 class VideoBulkDeleteView(EditorialBulkDeleteView):
     model = Video
+
+
+class VideoDiscardPendingMediaView(APIView):
+    """
+    POST /api/v1/videos/<id>/pending-media/discard/
+    Forget a replacement file that failed processing. The current file is
+    untouched; the failed asset is no longer referenced, so cleanup_media
+    removes it later. An unfinished upload is discarded with abort instead.
+    Allowed for whoever may edit the video, and for the file's uploader.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, id):
+        with transaction.atomic():
+            video = get_object_or_404(
+                Video.objects.visible_to(request.user).select_for_update(), pk=id,
+            )
+            pending = video.pending_media_asset
+
+            if pending is None or pending.status != Media_asset.Status.FAILED:
+                raise ValidationError({'detail': 'Only a new file that failed processing can be discarded.'})
+
+            denial = get_edit_denial(request.user, video)
+            if denial and pending.uploaded_by_id != request.user.id:
+                raise PermissionDenied(denial)
+
+            video.pending_media_asset = None
+            video.save(update_fields=['pending_media_asset', 'updated_at'])
+
+        video = Video.objects.select_related(*RELATED).get(pk=video.pk)
+        return Response(VideoSerializer(video, context={'request': request}).data)

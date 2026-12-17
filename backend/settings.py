@@ -68,6 +68,8 @@ INSTALLED_APPS = [
     'apps.media_assets',
     'apps.core',
     'apps.reviews',
+    'apps.revisions',
+    'apps.comments',
     'apps.notifications',
     'apps.public',
 

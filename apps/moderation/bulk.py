@@ -62,8 +62,8 @@ def bulk_change_category(model, user, ids, category):
     """
     Move many items to `category`, using the normal edit rules per item.
     Drafts are included for their author only (others' drafts are never
-    visible); e.g. contributors: own drafts + rejected; admins: own drafts
-    plus anyone's pending, published or archived.
+    visible); e.g. contributors: own drafts + items sent back for changes;
+    admins: own drafts plus anyone's pending, published or archived.
     """
     items = _load_visible(model, user, ids)
     succeeded, skipped = [], []
@@ -109,8 +109,9 @@ def bulk_change_category(model, user, ids, category):
 def bulk_delete(model, user, ids):
     """
     Permanently delete many items, using the normal delete rules per item.
-    Drafts are included for their author only; e.g. contributors: own drafts
-    + rejected; admins: own drafts plus anyone's rejected or archived.
+    Drafts are included for their author only; e.g. contributors: own drafts,
+    items sent back for changes, rejected items; admins: own drafts plus
+    anyone's sent back, rejected or archived.
     """
     items = _load_visible(model, user, ids)
     succeeded, skipped = [], []

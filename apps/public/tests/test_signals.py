@@ -7,7 +7,11 @@ from unittest import mock
 from django.test import override_settings
 
 from apps.blogs.models import Blog
-from apps.core.tests.helpers import UnboxTestCase, make_admin, make_blog, make_category, make_user, make_video
+from django.urls import reverse
+
+from apps.core.tests.helpers import (
+    UnboxAPITestCase, UnboxTestCase, make_admin, make_blog, make_category, make_image, make_user, make_video,
+)
 from apps.moderation.services import perform_transition
 from apps.public import revalidate
 
@@ -44,7 +48,7 @@ class SignalTests(UnboxTestCase):
         self.revalidate.assert_called_once_with(VIDEO_TAGS)
 
     def test_saving_unpublished_content_does_nothing(self):
-        for status in ('draft', 'pending', 'rejected', 'archived'):
+        for status in ('draft', 'pending', 'changes_requested', 'rejected', 'archived'):
             with self.subTest(status=status):
                 blog = make_blog(self.author, status=status, category=self.category)
                 blog.title = 'Edited'
@@ -159,3 +163,83 @@ class RevalidateTests(UnboxTestCase):
         urlopen.assert_called()
         blog.refresh_from_db()
         self.assertEqual(blog.status, 'published')
+
+
+class SharedDetailsTests(UnboxAPITestCase):
+    """Names and alt text live outside the content but show with it."""
+
+    def setUp(self):
+        super().setUp()
+        self.author = make_user(name='Aroha')
+        self.admin = make_admin()
+        patcher = mock.patch('apps.public.signals.revalidate_public_site')
+        self.revalidate = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def tags(self):
+        return sorted({tag for c in self.revalidate.call_args_list for tag in c.args[0]})
+
+    def rename(self, name):
+        self.login(self.author)
+        self.revalidate.reset_mock()
+        response = self.client.patch(reverse('current_user'), {'name': name}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+
+    def test_renaming_refreshes_where_the_name_is_shown(self):
+        make_video(self.author, status='published')
+        make_blog(self.author, status='published')
+        self.rename('Aroha Ngata')
+        self.assertEqual(self.tags(), sorted(set(VIDEO_TAGS + BLOG_TAGS)))
+
+    def test_only_the_kinds_they_have_published(self):
+        make_blog(self.author, status='published')
+        make_video(self.author, status='draft')
+        self.rename('Aroha Ngata')
+        self.assertEqual(self.tags(), sorted(BLOG_TAGS))
+
+    def test_nothing_published_or_nothing_changed(self):
+        make_video(self.author, status='pending')
+        self.rename('Aroha Ngata')
+        self.revalidate.assert_not_called()
+
+        make_video(self.author, status='published')
+        self.rename('Aroha Ngata')   # same name
+        self.revalidate.assert_not_called()
+
+        self.login(self.author)
+        self.revalidate.reset_mock()
+        self.client.patch(reverse('current_user'), {'email_notifications': False}, format='json')
+        self.revalidate.assert_not_called()
+
+    def edit_alt_text(self, image, alt_text):
+        self.login(self.admin)
+        self.revalidate.reset_mock()
+        response = self.client.patch(reverse('media-detail', args=[image.pk]), {'alt_text': alt_text}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+
+    def test_alt_text_refreshes_published_items_using_the_image(self):
+        image = make_image(self.author)
+        make_video(self.author, status='published', thumbnail=image)
+        self.edit_alt_text(image, 'Sunrise over Lake Tekapo')
+        self.assertEqual(self.tags(), sorted(VIDEO_TAGS))
+
+        cover = make_image(self.author)
+        make_blog(self.author, status='published', cover_image=cover)
+        self.edit_alt_text(cover, 'Whales off Kaikoura')
+        self.assertEqual(self.tags(), sorted(BLOG_TAGS))
+
+    def test_alt_text_on_unpublished_or_unused_images_refreshes_nothing(self):
+        unused = make_image(self.author)
+        self.edit_alt_text(unused, 'Nothing uses this')
+        self.revalidate.assert_not_called()
+
+        draft_image = make_image(self.author)
+        make_video(self.author, status='draft', thumbnail=draft_image)
+        self.edit_alt_text(draft_image, 'Only a draft uses this')
+        self.revalidate.assert_not_called()
+
+        image = make_image(self.author)
+        make_video(self.author, status='published', thumbnail=image)
+        self.edit_alt_text(image, 'Same text')
+        self.edit_alt_text(image, 'Same text')   # unchanged the second time
+        self.revalidate.assert_not_called()

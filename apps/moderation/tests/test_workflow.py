@@ -90,7 +90,7 @@ class RejectAndSubmitChecksTests(UnboxAPITestCase):
         self.assertEqual((blog.status, blog.rejection_reason, blog.reviewed_by), ('rejected', 'Add sources.', self.admin))
 
     def test_resubmitting_clears_the_old_reason(self):
-        blog = make_blog(self.author, status='rejected', rejection_reason='Add sources.')
+        blog = make_blog(self.author, status='changes_requested', rejection_reason='Add sources.')
         perform_transition(blog, self.author, 'submit')
         blog.refresh_from_db()
         self.assertEqual((blog.status, blog.rejection_reason), ('pending', ''))
@@ -173,7 +173,7 @@ class LockedRequiredFieldsTests(UnboxAPITestCase):
 
     def test_drafts_may_remove_fields(self):
         self.login(self.author)
-        for status in ('draft', 'rejected'):
+        for status in ('draft', 'changes_requested'):
             with self.subTest(status=status):
                 blog = make_blog(self.author, status=status)
                 response = self.patch_blog(blog, {'category': None, 'cover_image': None})

@@ -152,7 +152,7 @@ class PublicCategoryTests(PublicContentFixture):
 
     def test_category_with_only_unpublished_content_listed_with_zero_counts(self):
         category = make_category(name='Drafty')
-        for status in ('draft', 'pending', 'rejected', 'archived'):
+        for status in ('draft', 'pending', 'changes_requested', 'rejected', 'archived'):
             make_video(self.author, status=status, category=category)
             make_blog(self.author, status=status, category=category)
         self.assert_listed_but_not_in_sitemap(category.slug)

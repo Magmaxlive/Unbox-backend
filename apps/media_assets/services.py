@@ -258,7 +258,7 @@ def _video_original_key(extension):
     return f'originals/{now:%Y/%m}/{uuid.uuid4()}.{extension}'
 
 
-def create_video_upload(user, video, file_name, file_size, mime_type):
+def create_video_upload(user, video, file_name, file_size, mime_type, revision=None):
     """
     Start a multipart upload for `video`. The new asset is only *pending*:
     the video keeps its current file until the upload completes, so a
@@ -284,8 +284,15 @@ def create_video_upload(user, video, file_name, file_size, mime_type):
 
         # a newer upload supersedes an unfinished one (that asset becomes
         # unused and is removed later by cleanup_media)
-        video.pending_media_asset = asset
-        video.save(update_fields=['pending_media_asset', 'updated_at'])
+        if revision is not None:
+            # the author's proposed changes: the file belongs to the revision
+            # only, and goes live when an admin approves it
+            from apps.revisions.services import note_new_file
+            revision.media_asset = asset
+            note_new_file(revision, user)
+        else:
+            video.pending_media_asset = asset
+            video.save(update_fields=['pending_media_asset', 'updated_at'])
 
     return asset
 
@@ -310,9 +317,15 @@ def sign_video_parts(asset, part_numbers):
 
 
 def _clear_pending(asset):
-    """Forget this upload on its video. The video's current file is untouched."""
+    """Forget this upload on its video or revision. The video's current file is untouched."""
+    from apps.revisions.models import Revision
     from apps.videos.models import Video   # avoid importing videos at load time
+    from apps.revisions.services import compute_changed_fields
     Video.objects.filter(pending_media_asset=asset).update(pending_media_asset=None)
+    for revision in Revision.objects.filter(media_asset=asset).select_related('video'):
+        revision.media_asset = None
+        revision.changed_fields = compute_changed_fields(revision)
+        revision.save(update_fields=['media_asset', 'changed_fields', 'updated_at'])
 
 
 def _attach_where_no_ready_file(asset):
@@ -446,6 +459,11 @@ def _fail_processed_video(asset, reason, extra_keys=()):
     for video in asset.pending_videos.all():
         notify_video_failed(video, reason, recipient=asset.uploaded_by, replacement=True)
 
+    # a new file proposed in a revision: the live video is untouched. The failed
+    # asset stays on the revision so the form can show why.
+    for revision in asset.revisions.select_related('video'):
+        notify_video_failed(revision.video, reason, recipient=asset.uploaded_by, replacement=True)
+
 
 def _finish_video_processing(asset, job):
     from apps.videos.models import Video   # avoid importing videos at load time
@@ -498,11 +516,23 @@ def _finish_video_processing(asset, job):
     return asset
 
 
-def _record_file_replaced(video, actor):
-    """Same rule as other edits: logged, and the author told, only when someone else did it."""
+def _record_file_replaced(video, actor, edited_in_review=False):
+    """
+    Same rule as other edits: logged, and the author told, when someone else
+    did it; an author's own change is logged only while the video is in review.
+    """
     from apps.moderation.models import ContentActivity
     from apps.moderation.rules import is_author
     from apps.notifications.services import notify_edited
+
+    if edited_in_review:
+        ContentActivity.record(
+            video, actor, ContentActivity.Action.EDITED,
+            from_status=video.status, to_status=video.status,
+            changed_fields=['media_asset'],
+            note='Edited after submission: video file replaced.',
+        )
+        return
 
     if actor is None or is_author(actor, video):
         return
@@ -514,6 +544,30 @@ def _record_file_replaced(video, actor):
         note='Video file replaced.',
     )
     notify_edited(video, actor, ['media_asset'])
+
+
+def install_video_file(video, asset, extra_update_fields=()):
+    """
+    Put a ready file in place on a video the caller has locked (select_for_update,
+    inside a transaction). Published videos: the new files go public first and
+    the old ones are removed after, so the public site never has a gap.
+    save(), not update(): a published video must refresh the public site.
+    Raises ClientError if S3 fails (the caller's transaction then rolls back).
+    """
+    from apps.videos.models import Video   # avoid importing videos at load time
+
+    old = video.media_asset
+    published = video.status == Video.Status.PUBLISHED
+
+    if published:
+        publish_video_files(asset)
+
+    video.media_asset = asset
+    video.duration = asset.duration
+    video.save(update_fields=['media_asset', 'duration', 'updated_at', *extra_update_fields])
+
+    if published and old is not None and old.pk != asset.pk:
+        unpublish_video_files(old)
 
 
 def swap_in_replacements(asset):
@@ -543,22 +597,12 @@ def swap_in_replacements(asset):
                 if video.pending_media_asset_id != asset.pk:
                     continue   # superseded by a newer upload meanwhile
 
-                old = video.media_asset
-                published = video.status == Video.Status.PUBLISHED
-
-                if published:
-                    publish_video_files(asset)
-
-                video.media_asset = asset
                 video.pending_media_asset = None
-                video.duration = asset.duration
-                # save(), not update(): a published video must refresh the public site
-                video.save(update_fields=['media_asset', 'pending_media_asset', 'duration', 'updated_at'])
+                # the author's new file on a video in review: the reviewer is shown it changed
+                marked = video.mark_edited_after_submission(asset.uploaded_by)
+                install_video_file(video, asset, ['pending_media_asset', *marked])
 
-                if published and old is not None and old.pk != asset.pk:
-                    unpublish_video_files(old)
-
-                _record_file_replaced(video, asset.uploaded_by)
+                _record_file_replaced(video, asset.uploaded_by, edited_in_review=bool(marked))
         except ClientError:
             logger.exception('Could not swap in video file %s for video %s', asset.pk, video_id)
             continue
@@ -689,3 +733,114 @@ def batched_cdn_invalidation():
    finally:
        _cdn_batch.reset(token)
        _invalidate_now(keys)
+
+# ── Images: where they're used, and deleting them ──
+
+# (app label, model, image field) for every place live content uses an image.
+# Open revisions can propose an image too: see open_revisions_using().
+IMAGE_USES = (
+    ('blogs', 'Blog', 'cover_image'),
+    ('videos', 'Video', 'thumbnail'),
+)
+
+
+def _image_use_models():
+    from django.apps import apps   # avoid importing content apps at load time
+    return [(apps.get_model(app, model), field) for app, model, field in IMAGE_USES]
+
+
+def image_usage(asset):
+    """Every item using this image: [(item, field), ...], newest first per kind."""
+    uses = []
+    for model, field in _image_use_models():
+        items = model.objects.filter(**{field: asset}).order_by('-updated_at')
+        uses.extend((item, field) for item in items)
+    return uses
+
+
+def open_revisions_using(asset):
+    """Open revisions proposing this image."""
+    from apps.revisions.models import Revision
+    return Revision.objects.filter(image=asset, status__in=Revision.OPEN_STATUSES).select_related('blog', 'video')
+
+
+def image_file_keys(asset):
+    """The original plus every generated WebP version."""
+    variant_keys = [
+        variant['key'] for variant in (asset.variants or {}).values()
+        if isinstance(variant, dict) and variant.get('key')
+    ]
+    return [asset.storage_key, *variant_keys], variant_keys
+
+
+def _delete_image_files(keys, public_keys):
+    """
+    Runs after commit. Best effort: the row is already gone, so a failure only
+    leaves orphan files (logged). The CDN caches images for a year (their keys
+    never change), so the public copies are invalidated too.
+    """
+    try:
+        storage.delete_objects(keys)
+    except ClientError:
+        logger.exception('Could not delete image files %s', keys)
+    _invalidate_now(public_keys)
+
+
+def delete_image(asset, actor):
+    """
+    Delete an image from the media library. Every blog and video using it
+    loses it (saved one by one, so published items refresh the public site)
+    and keeps its status; each is logged, and its author told (in-app) unless
+    they did it. The files go after the transaction commits.
+    Returns the items that lost their image.
+    """
+    from apps.moderation.models import ContentActivity
+    from apps.notifications.services import notify_image_removed
+
+    if asset.media_type != Media_asset.MediaType.IMAGE:
+        raise ValidationError({'detail': "Only images can be deleted here. Video files are replaced from the video's page."})
+
+    with transaction.atomic():
+        locked = Media_asset.objects.select_for_update().get(pk=asset.pk)
+
+        cleared = []
+        for model, field in _image_use_models():
+            # lock the items too, so an edit can't put the image back meanwhile
+            for item in model.objects.select_for_update().filter(**{field: locked}):
+                setattr(item, field, None)
+                # an author deleting the image of their own item in review
+                marked = item.mark_edited_after_submission(actor)
+                item.save(update_fields=[field, 'updated_at', *marked])
+                ContentActivity.record(
+                    item,
+                    actor,
+                    ContentActivity.Action.IMAGE_REMOVED,
+                    changed_fields=[field],
+                    note='The image was deleted from the media library.',
+                )
+                notify_image_removed(item, actor)
+                cleared.append(item)
+
+        # a revision proposing this image falls back to the live item's image
+        # (the change is dropped, rather than becoming "remove the image")
+        from apps.revisions.models import Revision
+        from apps.revisions.services import IMAGE_FIELD, compute_changed_fields
+        for revision in Revision.objects.select_for_update().filter(image=locked, status__in=Revision.OPEN_STATUSES):
+            item = revision.item
+            item.refresh_from_db()
+            revision.image_id = getattr(item, f'{IMAGE_FIELD[revision.kind]}_id')
+            revision.changed_fields = compute_changed_fields(revision, item)
+            revision.save(update_fields=['image', 'changed_fields', 'updated_at'])
+            ContentActivity.record(
+                item, actor, ContentActivity.Action.IMAGE_REMOVED,
+                from_status=item.status, to_status=item.status,
+                changed_fields=[IMAGE_FIELD[revision.kind]],
+                note='The proposed image was deleted from the media library. The changes keep the current image.',
+                revision=revision,
+            )
+
+        keys, public_keys = image_file_keys(locked)
+        locked.delete()
+        transaction.on_commit(lambda: _delete_image_files(keys, public_keys))
+
+    return cleared

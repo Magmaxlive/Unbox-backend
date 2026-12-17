@@ -109,7 +109,6 @@ class VideoUploadStartTests(UnboxAPITestCase):
             'embed video': make_video(self.user, source_type='embed'),
             "someone else's": make_video(make_user(), source_type='upload'),
             'published': make_video(self.user, source_type='upload', status='published'),
-            'pending': make_video(self.user, source_type='upload', status='pending'),
         }
         for label, video in cases.items():
             with self.subTest(case=label):

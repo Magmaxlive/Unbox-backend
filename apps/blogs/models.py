@@ -22,14 +22,15 @@ class Blog(EditorialContent):
         db_table = 'blogs'
         ordering = ['-created_at']
 
-    def get_submission_errors(self):
+    def get_submission_errors(self, action='submitting'):
+        """What's missing before this blog can be submitted (or published)."""
         errors = {}
 
         if not self.category_id:
-            errors['category'] = 'Choose a category before submitting'
+            errors['category'] = f'Choose a category before {action}.'
 
         if not self.cover_image:
-            errors['cover_image'] = 'Add a cover image before submitting'
+            errors['cover_image'] = f'Add a cover image before {action}.'
 
         if rich_text_is_empty(self.content):
             errors['content'] = 'Content cannot be empty'

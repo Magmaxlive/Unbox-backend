@@ -28,6 +28,8 @@ urlpatterns = [
 
     # reviews
     path('api/v1/reviews/',include('apps.reviews.urls')),
+    path('api/v1/revisions/',include('apps.revisions.urls')),
+    path('api/v1/comments/',include('apps.comments.urls')),
 
     # notifications
     path('api/v1/notifications/',include('apps.notifications.urls')),

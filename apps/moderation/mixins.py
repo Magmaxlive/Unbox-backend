@@ -1,4 +1,6 @@
 from django.db import transaction
+from rest_framework import status
+from rest_framework.exceptions import APIException
 from .models import ContentActivity
 from .rules import is_author
 
@@ -10,6 +12,12 @@ Action = ContentActivity.Action
     (Django model equality), and content is compared after sanitising
     because validate_content has already cleaned validated_data.
     """
+
+class StatusChanged(APIException):
+    """409: the item's status changed between loading and saving it."""
+    status_code = status.HTTP_409_CONFLICT
+    default_code = 'status_changed'
+
 
 def get_changed_fields(instance,validated_data):
     return sorted(
@@ -44,6 +52,19 @@ class EditorialActivityMixin:
         changed_fields = get_changed_fields(serializer.instance, serializer.validated_data)
 
         with transaction.atomic():
+            # Lock and re-read: an admin may have published or rejected the item
+            # since this edit was checked. Saving the stale copy would put its
+            # old status back, so refuse instead (perform_transition locks the same row).
+            loaded = serializer.instance
+            locked = type(loaded).objects.select_for_update().get(pk=loaded.pk)
+            if locked.status != loaded.status:
+                raise StatusChanged(
+                    f"This {locked._meta.verbose_name} is now {locked.get_status_display().lower()}. "
+                    "Reload the page to see the latest version."
+                )
+            serializer.instance = locked
+
+            edited_in_review = bool(changed_fields) and bool(locked.mark_edited_after_submission(user))
             instance = serializer.save()
 
             if changed_fields and not is_author(user,instance):
@@ -52,6 +73,16 @@ class EditorialActivityMixin:
                 )
                 from apps.notifications.services import notify_edited
                 notify_edited(instance, self.request.user, changed_fields)
+
+            elif edited_in_review:
+                # the author's own edits aren't logged, except while in review:
+                # the reviewer needs to know what changed after submission
+                ContentActivity.record(
+                    instance, user, Action.EDITED,
+                    from_status=instance.status, to_status=instance.status,
+                    changed_fields=changed_fields,
+                    note='Edited after submission.',
+                )
 
 
     def perform_destroy(self,instance):
