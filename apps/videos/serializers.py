@@ -14,6 +14,7 @@ class VideoSerializer(LockedRequiredFieldsMixin,serializers.ModelSerializer):
     contributor_name = serializers.CharField(source = 'contributor.name',read_only=True)
     thumbnail_detail = MediaImageSummarySerializer(source = 'thumbnail',read_only=True)
     media = serializers.SerializerMethodField()
+    pending_media = serializers.SerializerMethodField()
 
     description = serializers.CharField(max_length=5000,allow_blank=True,required=False)
     source_url = serializers.CharField(max_length=1000,allow_blank=True,required=False)
@@ -42,6 +43,7 @@ class VideoSerializer(LockedRequiredFieldsMixin,serializers.ModelSerializer):
             'external_id',
             'media_asset',
             'media',
+            'pending_media',
             'thumbnail',
             'thumbnail_detail',
             'duration',
@@ -69,7 +71,8 @@ class VideoSerializer(LockedRequiredFieldsMixin,serializers.ModelSerializer):
             'provider',      # V2: parsed from source_url
             'external_id',   # V2: parsed from source_url
             'media_asset',   # V3: attached by the upload flow
-            'media',  
+            'media',
+            'pending_media', # a replacement file on its way
             'duration',      # V4: copied from processing
             'status',
             'submitted_at',
@@ -123,6 +126,21 @@ class VideoSerializer(LockedRequiredFieldsMixin,serializers.ModelSerializer):
             'height': asset.height,
             'mp4_url': self._file_url(asset, 'mp4') if ready else None,
             'poster_url': self._file_url(asset, 'poster') if ready else None,
+        }
+
+    def get_pending_media(self, obj):
+        """
+        A replacement file on its way (uploads only). The current file stays
+        until it's ready; a failed one stays here so the dashboard can say why.
+        """
+        asset = obj.pending_media_asset
+        if obj.source_type != Video.SourceType.UPLOAD or asset is None:
+            return None
+        return {
+            'id': str(asset.id),
+            'status': asset.status,
+            'failure_reason': asset.failure_reason,
+            'file_name': asset.file_name,
         }
 
     def get_player_url(self,obj):

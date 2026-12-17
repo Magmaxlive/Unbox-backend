@@ -92,6 +92,17 @@ class Video(EditorialContent):
             elif self.duration is not None and self.duration > self.MAX_DURATION_SECONDS:
                 errors['media_asset'] = f'Videos must be {self.MAX_DURATION_SECONDS} seconds or shorter.'
 
+            # A replacement still on its way would swap in after review, unseen by
+            # the reviewer. A failed one doesn't block: the current file stays.
+            replacement = self.pending_media_asset
+            if 'media_asset' not in errors and replacement is not None and replacement.status in (
+                Media_asset.Status.UPLOADING, Media_asset.Status.PROCESSING,
+            ):
+                errors['media_asset'] = (
+                    'A new video file is still uploading or processing. '
+                    'Wait for it to finish, or cancel the upload.'
+                )
+
         elif self.source_type == self.SourceType.EMBED:
             if not (self.provider and self.external_id):
                 errors['source_url'] = 'Add a valid video link before submitting.'

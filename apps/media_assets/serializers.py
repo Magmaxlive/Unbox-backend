@@ -136,14 +136,12 @@ class VideoUploadStartSerializer(serializers.Serializer):
         if video.source_type != Video.SourceType.UPLOAD:
             raise serializers.ValidationError('This video uses a link, not an uploaded file.')
 
+        # get_edit_denial already limits published and archived videos to admins;
+        # their new file waits in pending_media_asset until it's ready, so the
+        # current video stays live meanwhile
         denial = get_edit_denial(user, video)
         if denial:
             raise serializers.ValidationError(denial)
-
-        if video.status in (Video.Status.PUBLISHED,Video.Status.ARCHIVED):
-            raise serializers.ValidationError(
-                "The video file can't be replaced after publishing. Create a new video instead."
-            )
 
         return video
 

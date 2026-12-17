@@ -16,10 +16,13 @@ MediaType = Media_asset.MediaType
 #   Blog.cover_image      -> related_name='blog_cover_image'
 #   Video.thumbnail       -> related_name='video_thumbnails'
 #   Video.media_asset     -> related_name='videos'
+#   Video.pending_media_asset -> related_name='pending_videos' (a replacement
+#                            waiting to swap in, e.g. after an S3 error)
 UNREFERENCED = {
     'blog_cover_image__isnull': True,
     'video_thumbnails__isnull': True,
     'videos__isnull': True,
+    'pending_videos__isnull': True,
 }
 
 STUCK_PROCESSING_HOURS = 1

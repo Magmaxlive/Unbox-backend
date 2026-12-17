@@ -129,12 +129,24 @@ def notify_deleted(author, actor, kind_label, title, email=True):
         email=email,
     )
 
-def notify_video_failed(video, reason):
+def notify_video_failed(video, reason, recipient=None, replacement=False):
+    """
+    A video file couldn't be processed. By default the video's contributor is told.
+    replacement=True: a new file for a video that already has one; the current
+    file stays, so say so (and pass recipient=the uploader, who may be an admin).
+    """
+    if replacement:
+        title = f'The new file for "{_short(video.title)}" couldn\'t be processed'
+        message = f'{reason} The current video is still in place.'
+    else:
+        title = f'Your video "{_short(video.title)}" couldn\'t be processed'
+        message = reason
+
     notify(
-        recipient=video.contributor,
+        recipient=recipient or video.contributor,
         kind=Kind.VIDEO_FAILED,
-        title=f'Your video "{_short(video.title)}" couldn\'t be processed',
-        message=reason,
+        title=title,
+        message=message,
         link=f'/videos/{video.pk}/edit',
     )
 

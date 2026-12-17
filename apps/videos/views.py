@@ -12,16 +12,25 @@ from .models import Video
 from apps.media_assets.services import refresh_video_processing
 
 
-RELATED = ('contributor','category','thumbnail','media_asset')
+RELATED = ('contributor','category','thumbnail','media_asset','pending_media_asset')
 
 def _refresh_processing(video):
-    """Update a processing upload's status (throttled) before it's shown."""
+    """
+    Update processing uploads (throttled) before they're shown: the current
+    file, and a replacement, which swaps in as soon as it's ready.
+    """
     asset = video.media_asset
-    if asset is None:
-        return
-    refresh_video_processing(asset)
-    if asset.status == asset.Status.READY:
-        video.duration = asset.duration
+    if asset is not None:
+        refresh_video_processing(asset)
+        if asset.status == asset.Status.READY:
+            video.duration = asset.duration
+
+    pending = video.pending_media_asset
+    if pending is not None and pending.status == pending.Status.PROCESSING:
+        refresh_video_processing(pending)
+        if pending.status != pending.Status.PROCESSING:
+            # finished (swapped in) or failed: show what's in the database now
+            video.refresh_from_db()
 
 class VideoListCreateView(EditorialActivityMixin,generics.ListCreateAPIView):
     serializer_class = VideoSerializer

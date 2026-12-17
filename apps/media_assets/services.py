@@ -315,13 +315,22 @@ def _clear_pending(asset):
     Video.objects.filter(pending_media_asset=asset).update(pending_media_asset=None)
 
 
-def _attach_uploaded_video(asset):
+def _attach_where_no_ready_file(asset):
     """
-    The upload is complete and checked: it now replaces the video's file.
-    The earlier asset becomes unused and is removed later by cleanup_media.
+    The upload is complete and checked. A video with no file, or whose file
+    isn't ready, takes it at once (nothing playable is lost). A video whose
+    file is ready keeps it: the upload stays in pending_media_asset while it
+    processes, and swap_in_replacements() puts it in place when it's ready,
+    so the current video stays live meanwhile.
+
+    .update() (no signals) is fine here: a video without a ready file can't
+    be published, so the public site has nothing to refresh. The replaced
+    asset becomes unused and is removed later by cleanup_media.
     """
     from apps.videos.models import Video
-    Video.objects.filter(pending_media_asset=asset).update(
+    Video.objects.filter(pending_media_asset=asset).exclude(
+        media_asset__status=Media_asset.Status.READY,
+    ).update(
         media_asset=asset,
         pending_media_asset=None,
         duration=None,
@@ -387,7 +396,7 @@ def complete_video_upload(asset, parts):
         _fail_video_upload(asset, "This file isn't an MP4 or MOV video.")
         raise ValidationError({'detail': "This file isn't an MP4 or MOV video. Please upload a different file."})
 
-    _attach_uploaded_video(asset)
+    _attach_where_no_ready_file(asset)
     start_video_processing(asset)
 
     return asset
@@ -426,10 +435,16 @@ def _fail_processed_video(asset, reason, extra_keys=()):
     asset.failure_reason = reason
     asset.save(update_fields=['status', 'failure_reason', 'duration', 'updated_at'])
 
-    # tell each contributor using this file why it failed
     from apps.notifications.services import notify_video_failed
+
+    # the video's only file: tell its contributor why it failed
     for video in asset.videos.all():
         notify_video_failed(video, reason)
+
+    # a replacement: the current file stays in place, and the failed asset
+    # stays pending so the dashboard can show why. Tell whoever uploaded it.
+    for video in asset.pending_videos.all():
+        notify_video_failed(video, reason, recipient=asset.uploaded_by, replacement=True)
 
 
 def _finish_video_processing(asset, job):
@@ -476,7 +491,80 @@ def _finish_video_processing(asset, job):
         # the displayed length on every video using this file
         asset.videos.update(duration=duration)
 
+    # replacements waiting for this file go in now (each in its own
+    # transaction, after the asset is safely marked ready)
+    swap_in_replacements(asset)
+
     return asset
+
+
+def _record_file_replaced(video, actor):
+    """Same rule as other edits: logged, and the author told, only when someone else did it."""
+    from apps.moderation.models import ContentActivity
+    from apps.moderation.rules import is_author
+    from apps.notifications.services import notify_edited
+
+    if actor is None or is_author(actor, video):
+        return
+    ContentActivity.record(
+        video,
+        actor,
+        ContentActivity.Action.EDITED,
+        changed_fields=['media_asset'],
+        note='Video file replaced.',
+    )
+    notify_edited(video, actor, ['media_asset'])
+
+
+def swap_in_replacements(asset):
+    """
+    Put a ready replacement file in place on every video waiting for it.
+
+    Published videos: the new files are made public first and the old ones
+    removed after, so the public site never has a gap. Each video is its own
+    transaction under a row lock (perform_transition locks the same row, so a
+    publish or archive can't interleave). If S3 fails, that video keeps its
+    current file and the replacement stays pending; process_videos retries.
+    Returns how many videos were swapped.
+    """
+    from apps.videos.models import Video   # avoid importing videos at load time
+
+    if asset.status != Media_asset.Status.READY:
+        return 0
+
+    swapped = 0
+    waiting = list(Video.objects.filter(pending_media_asset=asset).values_list('pk', flat=True))
+    for video_id in waiting:
+        try:
+            with transaction.atomic():
+                # no select_related here: PostgreSQL refuses FOR UPDATE on the
+                # nullable side of an outer join (media_asset can be null)
+                video = Video.objects.select_for_update().get(pk=video_id)
+                if video.pending_media_asset_id != asset.pk:
+                    continue   # superseded by a newer upload meanwhile
+
+                old = video.media_asset
+                published = video.status == Video.Status.PUBLISHED
+
+                if published:
+                    publish_video_files(asset)
+
+                video.media_asset = asset
+                video.pending_media_asset = None
+                video.duration = asset.duration
+                # save(), not update(): a published video must refresh the public site
+                video.save(update_fields=['media_asset', 'pending_media_asset', 'duration', 'updated_at'])
+
+                if published and old is not None and old.pk != asset.pk:
+                    unpublish_video_files(old)
+
+                _record_file_replaced(video, asset.uploaded_by)
+        except ClientError:
+            logger.exception('Could not swap in video file %s for video %s', asset.pk, video_id)
+            continue
+        swapped += 1
+
+    return swapped
 
 
 def refresh_video_processing(asset, force=False):
